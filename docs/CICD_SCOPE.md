@@ -55,6 +55,7 @@ BASE_URL=http://localhost:8000 pytest -m http
 | Tests: Unit tests // HTTP tests | F3 | two parallel stages; the HTTP stage starts uvicorn and calls it (`ci/run_http_tests.sh`) |
 | HTTP tests vs PostgreSQL | bonus | `ci/docker-compose.ci.yml`: app container + PostgreSQL container + a tests container |
 | Coverage | bonus | unit tests + server-side coverage of the HTTP run, combined; yellow under 70 % |
+| Security scan (Trivy) | bonus | between the image and the push: Trivy (`aquasec/trivy:0.76.2`, pinned) scans the image; report of HIGH + CRITICAL archived as `build/trivy-report.log`; any CRITICAL that already has a fix makes the build **red**, so the image is not pushed (`--ignore-unfixed`: vulnerabilities without a fix are reported but do not block) |
 | Docker image / Push | F7 / F8 | only when everything above is green: `docker build --target production`, image `<DOCKERHUB_USER>/kilostravel-backend:1.0.<build>` (account from `jenkins/.env`, never `latest`), pushed with the `dockerhub-creds` token inside `withCredentials`; push wrapped in `timeout` + `retry(3)`, `docker logout` after |
 | post always | F4, F6 | `junit` reports, `archiveArtifacts ... fingerprint: true` |
 | post success / unstable / failure / aborted | F11 | `emailext` to Mailpit (`team@kilostravel.local`), version `1.0.<build>` in the subject, links to the build and its test report |
@@ -73,3 +74,20 @@ Coverage measured locally: **77 %** (threshold 70 %).
 - `register` crashed: `settings.FRONTEND_URL` did not exist.
 - `transactions/debit` and `transfer` crashed: `Wallet.total_used_kg` does not exist (the column is `total_spent_kg`; transfers now count in `total_transferred_kg`).
 - Old tests used passwords the app refuses, the wrong status code (200 instead of 201) and an address that does not exist (`/users/me` instead of `/auth/me`).
+
+## Security scan (Trivy, bonus)
+
+Added on 30/11. Before the stage, the dependencies were checked against the public
+advisories (OSV): **Pillow 10.2.0** had 4 CRITICAL vulnerabilities (heap buffer
+overflows in the TIFF, FlashPix and JPEG decoders, Ghostscript argument injection)
+and **python-jose 3.3.0** had 2. Without an upgrade, the new stage would have
+stopped every build. Fix: Pillow 13.0.0 and python-jose 3.5.0 (the 42 tests still pass).
+
+One CRITICAL in python-jose (GHSA-3qf3-8w2g-rqmx, algorithm confusion with
+DER-encoded public keys) has **no fix yet**. It does not apply here: the app signs
+its tokens with HS256 and a secret key, and `jwt.decode` only accepts HS256
+(`algorithms=[settings.ALGORITHM]`). `--ignore-unfixed` keeps it out of the gate;
+it is still listed in the report. Long-term option: move to PyJWT.
+
+Other findings (HIGH and lower: starlette, python-multipart, protobuf...) are in the
+report and do not stop the pipeline.

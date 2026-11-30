@@ -40,6 +40,9 @@ pipeline {
         APP_VERSION = '1.0'
         IMAGE_REPO  = "${env.DOCKERHUB_USER}/kilostravel-backend"
         IMAGE_TAG   = "${APP_VERSION}.${BUILD_NUMBER}"
+
+        // Bonus: image scanner, pinned (never "latest")
+        TRIVY_IMAGE = 'aquasec/trivy:0.76.2'
     }
 
     stages {
@@ -197,6 +200,45 @@ pipeline {
                         -t "$IMAGE_REPO:$IMAGE_TAG" backend
                     docker image ls "$IMAGE_REPO:$IMAGE_TAG"
                 '''
+            }
+        }
+
+        // Bonus: Trivy scans the image before it is pushed. A CRITICAL
+        // vulnerability that already has a fix makes the build red, so the
+        // image is never pushed nor deployed. Full report (HIGH + CRITICAL)
+        // archived as build/trivy-report.log. Trivy runs in its own container
+        // and reads the image through the host Docker socket; its database
+        // stays in the "trivy-cache" volume between builds.
+        stage('Security scan (Trivy)') {
+            when { expression { currentBuild.currentResult == 'SUCCESS' } }
+            steps {
+                timeout(time: 15, unit: 'MINUTES') {
+                    sh '''
+                        TRIVY="docker run --rm \
+                            -v /var/run/docker.sock:/var/run/docker.sock \
+                            -v trivy-cache:/root/.cache/ \
+                            $TRIVY_IMAGE image --scanners vuln --ignore-unfixed --no-progress"
+
+                        # 1. Report: HIGH and CRITICAL, never fails the build
+                        $TRIVY --severity HIGH,CRITICAL "$IMAGE_REPO:$IMAGE_TAG" \
+                            | tee build/trivy-report.log
+
+                        # 2. Gate: any fixable CRITICAL stops the pipeline.
+                        #    Exit code 3 = vulnerabilities found; any other
+                        #    non-zero code is a scan error (also stops it).
+                        rc=0
+                        $TRIVY --skip-db-update --severity CRITICAL --exit-code 3 \
+                            "$IMAGE_REPO:$IMAGE_TAG" > /dev/null || rc=$?
+                        if [ "$rc" -eq 3 ]; then
+                            echo "Trivy: CRITICAL vulnerabilities in $IMAGE_REPO:$IMAGE_TAG, see build/trivy-report.log"
+                            exit 1
+                        elif [ "$rc" -ne 0 ]; then
+                            echo "Trivy: the scan itself failed (exit code $rc)"
+                            exit 1
+                        fi
+                        echo "Trivy: no fixable CRITICAL vulnerability"
+                    '''
+                }
             }
         }
 
