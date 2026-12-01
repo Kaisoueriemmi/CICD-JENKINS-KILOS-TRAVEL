@@ -1,162 +1,87 @@
-# Contributing to AirWeight
+# Contributing to KilosTravel (CI/CD project)
 
-First off, thank you for considering contributing to AirWeight! 🎉
+Team: **Kais Oueriemmi**, **Nesrine Bousrih**, **Mohamed Amine Bougueddima**.
+Board: Trello `CID-JENKINS-PROJECT` (one card = one branch = one pull request).
 
-## Code of Conduct
+Every change reaches `main` through a pull request reviewed by another member.
+Nobody pushes directly to `main`.
 
-This project and everyone participating in it is governed by our Code of Conduct. By participating, you are expected to uphold this code.
+## 1. Set up your Git identity (once)
 
-## How Can I Contribute?
+Commit from **your own** GitHub account so your work shows under
+*Insights > Contributors*:
 
-### Reporting Bugs
-
-Before creating bug reports, please check the existing issues as you might find out that you don't need to create one. When you are creating a bug report, please include as many details as possible:
-
-- **Use a clear and descriptive title**
-- **Describe the exact steps to reproduce the problem**
-- **Provide specific examples**
-- **Describe the behavior you observed and what you expected**
-- **Include screenshots if possible**
-- **Include your environment details** (OS, browser, versions)
-
-### Suggesting Enhancements
-
-Enhancement suggestions are tracked as GitHub issues. When creating an enhancement suggestion, please include:
-
-- **Use a clear and descriptive title**
-- **Provide a detailed description of the suggested enhancement**
-- **Explain why this enhancement would be useful**
-- **List some examples of how it would be used**
-
-### Pull Requests
-
-- Fill in the required template
-- Follow the coding style guidelines
-- Include appropriate test coverage
-- Update documentation as needed
-- End all files with a newline
-
-## Development Process
-
-1. **Fork the repo** and create your branch from `main`
-2. **Make your changes** following our coding standards
-3. **Add tests** if you've added code that should be tested
-4. **Ensure the test suite passes**
-5. **Make sure your code lints**
-6. **Issue the pull request**
-
-## Coding Standards
-
-### Python (Backend)
-
-- Follow PEP 8 style guide
-- Use type hints
-- Write docstrings for functions and classes
-- Maximum line length: 100 characters
-- Use Black for code formatting
-- Use Flake8 for linting
-- Use mypy for type checking
-
-```python
-# Good example
-def calculate_credit_value(flight_type: FlightType, difference_kg: float) -> float:
-    """
-    Calculate credit value based on flight type and weight difference.
-
-    Args:
-        flight_type: Type of flight (domestic, international, transatlantic)
-        difference_kg: Weight difference in kilograms
-
-    Returns:
-        Credit value after applying multiplier
-    """
-    if difference_kg <= 0:
-        return 0.0
-    # ... rest of implementation
+```bash
+git config --global user.name  "<your GitHub username or full name>"
+git config --global user.email "<an email added to your GitHub account>"
+git config user.name && git config user.email   # check
 ```
 
-### TypeScript/React (Frontend)
+If the email is not linked to your GitHub account, GitHub will not count the
+commits as yours (*Settings > Emails* on GitHub).
 
-- Use TypeScript for all new files
-- Follow Airbnb React/JSX Style Guide
-- Use functional components with hooks
-- Use meaningful component and variable names
-- Maximum line length: 100 characters
-- Use ESLint and Prettier
+## 2. Branches
 
-```typescript
-// Good example
-interface WalletProps {
-  balance: number;
-  onDebit: (amount: number) => void;
-}
+Name: `firstname/feature-name`, lowercase, words separated by `-`.
 
-export const WalletCard: React.FC<WalletProps> = ({ balance, onDebit }) => {
-  // Component implementation
-};
+| Example | Card |
+|---|---|
+| `kais/http-tests` | [CI] F3 Unit + HTTP tests |
+| `nesrine/docker-image-push` | [CI] F8 Push image to Docker Hub |
+| `amine/staging-stage` | [CD] F9 Deploy to staging |
+
+```bash
+git switch main && git pull
+git switch -c amine/staging-stage
 ```
 
-## Git Commit Messages
+One branch per card. Keep it short-lived: open the pull request as soon as the
+card's acceptance criteria are met.
 
-- Use the present tense ("Add feature" not "Added feature")
-- Use the imperative mood ("Move cursor to..." not "Moves cursor to...")
-- Limit the first line to 72 characters or less
-- Reference issues and pull requests liberally after the first line
-- Consider using emoji prefixes:
-  - 🚀 `:rocket:` - New features
-  - 🐛 `:bug:` - Bug fixes
-  - 📚 `:books:` - Documentation
-  - 🎨 `:art:` - UI/UX improvements
-  - ♻️ `:recycle:` - Refactoring
-  - ✅ `:white_check_mark:` - Tests
-  - 🔒 `:lock:` - Security fixes
+## 3. Commits
 
-Example:
+- Small: one logical change per commit.
+- Message in the imperative, explains *what* changed, first line 72 characters or less:
+  - Good: `Add HTTP test for /health`, `Deploy to staging on port 8081`
+  - Refused: `update`, `fix`, `wip`, `changes`
+- Add a body after a blank line when the *why* is not obvious.
+- Never commit secrets: `.env` files stay local (`.env.example` shows the keys).
 
-```
-🚀 Add OCR ticket scanning feature
+## 4. Pull requests
 
-- Integrate Google Vision API
-- Add image upload endpoint
-- Create ticket parsing service
-- Update wallet crediting logic
+1. Push your branch: `git push -u origin amine/staging-stage`.
+2. Open a PR to `main`, fill in the template, and put the Trello card link in it.
+3. Ask another member to review it. The reviewer reads the diff and approves it or
+   leaves comments. You cannot approve your own PR.
+4. The Jenkins pipeline must be green (or the PR explains why it is yellow).
+5. The **author** merges after approval, deletes the branch, and moves the
+   Trello card to *Testing* / *Done*.
 
-Closes #123
-```
+Reviewers check: the change does what the card says, the tests pass, no secret is
+committed, the commit messages are clear, and the README/docs are updated.
 
-## Testing
+## 5. Work split
 
-### Backend Tests
+Each member commits in the app, the tests or the Jenkinsfile through their own
+features.
+
+| Member | Pipeline features | Other work |
+|---|---|---|
+| Kais | F1 SCM job, F2 Build, F3 parallel tests, F4 JUnit, F6 archive, F12 cleanWs (done) | App scope + `/health`, shared Jenkins, coverage, triggers, timeouts/retries, app + DB containers (done) |
+| Nesrine | F7 Docker image, F8 Push to Docker Hub, F11 Email (Mailpit) (done) | Dockerfile, HEALTHCHECK, flake8 stage, Trivy scan, GitHub Actions (done); report (planned) |
+| Mohamed Amine | F5 Parameters, F9 Staging (8081), F10 Production (8082) (planned) | Git workflow, README (done); rollback job, multibranch, Slack, demo (planned) |
+
+The README's Status columns show what is merged today. The full list is on the
+Trello board.
+
+## 6. Run the tests before pushing
 
 ```bash
 cd backend
-pytest
-pytest --cov=app tests/
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+RATE_LIMIT_ENABLED=false pytest -m unit
+RATE_LIMIT_ENABLED=false pytest -m http
 ```
 
-### Frontend Tests
-
-```bash
-cd frontend
-npm test
-npm run test:coverage
-```
-
-## Documentation
-
-- Update README.md if needed
-- Update API documentation
-- Add JSDoc/docstrings for new functions
-- Update CHANGELOG.md
-
-## Questions?
-
-Feel free to open an issue with your question or contact the maintainers directly.
-
-## License
-
-By contributing, you agree that your contributions will be licensed under the MIT License.
-
----
-
-**Thank you for contributing to AirWeight! ✈️**
+See [docs/CICD_SCOPE.md](docs/CICD_SCOPE.md) for the tests and the pipeline stages.

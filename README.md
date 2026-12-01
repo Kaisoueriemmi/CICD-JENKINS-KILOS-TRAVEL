@@ -1,92 +1,37 @@
-# ✈️ KilosTravel (AirWeight)
+# ✈️ KilosTravel: CI/CD with Jenkins and Docker
 
-> **Smart Baggage Credit Management Platform**
-> 
-> Transform your baggage allowance into a valuable asset
-
-[![Status](https://img.shields.io/badge/Status-MVP%20Complete-brightgreen?style=flat-square)](.)
-[![Version](https://img.shields.io/badge/Version-1.2.0-blue?style=flat-square)](CHANGELOG.md)
+<!-- Pipeline badge: added with F1/F2 once Jenkins is reachable (Embeddable Build Status plugin) -->
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
----
+## Scenario
 
-## 🎯 Quick Links
+Travelers often pay for baggage allowance they don't use, then pay overage fees
+on their next trip. **KilosTravel** turns the unused kilos into credit in a
+wallet that they can spend on later flights. The app moves credit that has real
+value, so a broken release can show wrong balances or lose credit. Every change
+must be built, tested and deployed through the same automated pipeline:
+staging first, then production after a manual approval.
 
-| 📖 | Link | Purpose |
-|---|---|---|
-| 🚀 | [START_HERE.md](START_HERE.md) | First time? Start here |
-| ⚡ | [MVP_QUICK_START.md](MVP_QUICK_START.md) | Get running in 5 minutes |
-| 📚 | [DOCUMENTATION_INDEX.md](DOCUMENTATION_INDEX.md) | Browse all docs |
-| 🚢 | [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) | Deploy to production |
+## What the pipeline ships
 
----
+The **backend API** (FastAPI, Python 3.11) with four features: auth, baggage
+credit calculation, wallet, and IATA airport lookup. Details, test layout and
+stages are in [docs/CICD_SCOPE.md](docs/CICD_SCOPE.md).
 
-## 🌟 About KilosTravel
-
-### The Problem
-Every year, millions of travelers waste baggage allowance they paid for. On the next trip, they pay expensive overage fees for the same kilos.
-
-### The Solution
-KilosTravel transforms unused baggage weight into a **digital asset**. Store it in your wallet, use it on future flights—no fees.
-
----
-
-## ✨ Features (100% Complete)
-
-### ✈️ Flight Management
-- ✅ Manual flight entry
-- ✅ **OCR ticket scanning** (automatic data extraction)
-- ✅ Baggage allowance lookup (Amadeus API)
-- ✅ One-click credit to wallet
-
-### 💰 Wallet System
-- ✅ Real-time balance tracking
-- ✅ Transaction history
-- ✅ Subscription-based credit multipliers
-- ✅ Statistics & insights
-
-### 🔔 Notifications (NEW ✨)
-- ✅ Real-time notification bell
-- ✅ In-app notification center
-- ✅ Mark as read/delete
-- ✅ Auto-refresh system
-
-### 🔐 Security
-- ✅ JWT authentication
-- ✅ Email verification
-- ✅ Password reset flow
-- ✅ Rate limiting (3-100 req/min)
-- ✅ Input validation
-
-### 💳 Subscriptions
-- ✅ Free, Premium, Family plans
-- ✅ Plan management UI
-- ✅ Stripe integration ready
-
----
-
-## 🚀 Getting Started
-
-### Option 1: Docker (Recommended)
-
-```bash
-# Clone & setup
-git clone https://github.com/Kaisoueriemmi/KilosTravel.git
-cd KilosTravel
-docker-compose up -d
-
-# Access
-Frontend: http://localhost:3000
-Backend:  http://localhost:8000
-API Docs: http://localhost:8000/docs
+```
+backend/            FastAPI app, unit + HTTP tests, Dockerfile
+ci/                 HTTP test script, app + PostgreSQL compose file for the pipeline
+jenkins/            shared Jenkins (Docker, config as code) + Mailpit
+Jenkinsfile         the pipeline, read by Jenkins from this repo (Pipeline script from SCM)
+frontend/           Next.js UI (not part of the pipeline)
 ```
 
-### Run the backend alone with Docker (CI/CD project)
+## Run the app
 
-This is the image the Jenkins pipeline builds: the `production` stage of
-`backend/Dockerfile` (Python 3.11, non-root user, port 8000, `HEALTHCHECK` on
-`/health`). It uses SQLite inside the container, so it needs no database or
-API keys. From the repository root:
+**With Docker (backend only).** This is the image the pipeline builds: the
+`production` stage of `backend/Dockerfile` (Python 3.11, non-root user, port 8000,
+`HEALTHCHECK` on `/health`). It uses SQLite inside the container, so it needs no
+database or API keys. From the repository root:
 
 ```bash
 # 1. Build the image (about 5 minutes the first time)
@@ -98,275 +43,133 @@ docker run -d -p 8000:8000 --name kt-local kilostravel-backend:local
 # 3. Wait about 30 seconds (first health check), then check it
 docker ps --filter name=kt-local        # STATUS: Up ... (healthy)
 curl http://localhost:8000/health
-curl "http://localhost:8000/api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18"
 
 # 4. Stop and remove it
 docker rm -f kt-local
 ```
 
-| Address | Expected answer |
-|---|---|
-| `GET /health` | `{"status":"healthy","environment":"development"}` |
-| `GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18` (smoke test) | `{"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}` |
-| `GET /docs` | Swagger UI of the API |
-
 - On Windows PowerShell, write `curl.exe` instead of `curl`, and use
   `Start-Sleep -Seconds 30` to wait.
-- Calling the app right after `docker run` gives `Empty reply from server`:
-  the app is still starting. Wait until `docker ps` shows `(healthy)`.
-- One uvicorn worker by default. More workers:
-  `docker run -e WEB_CONCURRENCY=4 ...` (with SQLite, several workers can
-  race when they create the tables at start-up).
+- `Empty reply from server` right after `docker run` means the app is still
+  starting: wait until `docker ps` shows `(healthy)`.
+- One uvicorn worker by default. More workers: `docker run -e WEB_CONCURRENCY=4 ...`
+  (with SQLite, several workers can race when they create the tables at start-up).
 
-### Option 2: Local Development
+**Published image (no build needed):**
 
-**Backend:**
+```bash
+docker run -d -p 8000:8000 nesrinebousrih/kilostravel-backend:<tag>
+```
+
+**Without Docker:**
+
 ```bash
 cd backend
-python -m venv venv
-source venv/bin/activate
+python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-python -m uvicorn app.main:app --reload
+uvicorn app.main:app --reload          # http://localhost:8000/docs
 ```
 
-**Frontend:**
+**Full stack (PostgreSQL, Redis, backend, frontend):** `docker compose up -d`
+
+**Tests:**
+
 ```bash
-cd frontend
-npm install
-npm run dev
+cd backend
+RATE_LIMIT_ENABLED=false pytest -m unit
+RATE_LIMIT_ENABLED=false pytest -m http
 ```
 
----
+## Addresses
 
-## 📊 Tech Stack
+| Environment | URL | Deployed by | Status |
+|---|---|---|---|
+| Local | http://localhost:8000 | `docker run` / `uvicorn` | done |
+| Staging | http://HOST:8081 | pipeline stage F9, automatic | planned |
+| Production | http://HOST:8082 | pipeline stage F10, after manual approval | planned |
+| Jenkins | http://HOST:8080 | [jenkins/README.md](jenkins/README.md) | done |
+| Mailpit | http://HOST:8025 | pipeline e-mails (F11) | done |
 
-### Frontend
-- **Framework**: Next.js 14 (App Router)
-- **Language**: TypeScript
-- **Styling**: Tailwind CSS
-- **State**: Zustand
-- **HTTP**: Axios
-- **Animations**: Framer Motion
+`HOST` is the machine running the shared Jenkins. "planned" rows are not
+delivered yet; the status changes to "done" when their pull request is merged.
 
-### Backend
-- **Framework**: FastAPI
-- **Database**: PostgreSQL
-- **ORM**: SQLAlchemy
-- **Auth**: JWT (Python-Jose)
-- **Validation**: Pydantic
-- **OCR**: Google Vision API
-- **APIs**: Amadeus, Stripe
+| Check | Request | Expected answer |
+|---|---|---|
+| Health | `GET /health` | `200`, `"status": "healthy"` |
+| Smoke test | `GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18` | `200`, `{"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}` |
 
-### DevOps
-- **Containers**: Docker & Docker Compose
-- **Database**: PostgreSQL 15
+## Docker Hub
 
----
+Image: [`nesrinebousrih/kilostravel-backend`](https://hub.docker.com/r/nesrinebousrih/kilostravel-backend),
+tagged `<version>.<build number>` (for example `1.0.10` = version 1.0, Jenkins build #10).
 
-## 📁 Project Structure
+The pipeline builds the image only when the build is green (F7), scans it with
+Trivy, then pushes it with the `dockerhub-creds` Jenkins credential (F8).
+The account comes from `DOCKERHUB_USER` in `jenkins/.env`.
+Proof: [screenshots/06-dockerhub-tags.png](screenshots/06-dockerhub-tags.png).
 
-```
-KilosTravel/
-├── backend/              # FastAPI application
-│   ├── app/
-│   │   ├── api/v1/       # 42+ API endpoints
-│   │   ├── models/       # 8 database models
-│   │   ├── services/     # 6 business services
-│   │   └── middleware/   # Rate limiting, auth
-│   └── requirements.txt
-├── frontend/             # Next.js application
-│   ├── src/
-│   │   ├── app/          # 13 pages
-│   │   ├── components/   # 8 reusable components
-│   │   └── lib/          # API client, utils
-│   └── package.json
-├── docker-compose.yml
-└── docs/                 # Documentation
-```
+## Pipeline
 
----
+| Stage | Feature | Owner | Status |
+|---|---|---|---|
+| Checkout from Git (Pipeline script from SCM) | F1 | Kais | done |
+| Build: venv + `pip install`, versioned archive | F2 | Kais | done |
+| Unit tests // HTTP tests (parallel) | F3 | Kais | done |
+| JUnit reports | F4 | Kais | done |
+| Parameters `DEPLOY_ENV` + 1 more | F5 | Amine | planned |
+| Archive artifacts + reports, fingerprinted | F6 | Kais | done |
+| Docker image, only if green, tag `version.build` | F7 | Nesrine | done |
+| Push to Docker Hub with credentials | F8 | Nesrine | done |
+| Deploy to staging (8081) + smoke test | F9 | Amine | planned |
+| Production (8082) after approval | F10 | Amine | planned |
+| E-mail on success and failure (Mailpit) | F11 | Nesrine | done |
+| Clean workspace (`cleanWs()`) | F12 | Kais | done |
 
-## 🔧 Available Commands
+| Bonus | Owner | Status |
+|---|---|---|
+| HTTP tests against app + PostgreSQL containers | Kais | done |
+| Coverage, build yellow under 70 % | Kais | done |
+| pollSCM + nightly cron | Kais | done |
+| Timeouts and `retry(3)` | Kais | done |
+| Dockerfile `HEALTHCHECK` | Nesrine | done |
+| flake8 code quality stage | Nesrine | done |
+| Trivy scan, CRITICAL stops the pipeline | Nesrine | done |
+| GitHub Actions workflow vs Jenkinsfile | Nesrine | done |
+| Rollback job to redeploy an older tag | Amine | planned |
+| Multibranch pipeline + pull request builds | Amine | planned |
+| Slack notification | Amine | planned |
 
-### Development
-```bash
-docker-compose up -d        # Start all services
-docker-compose down         # Stop services
-docker-compose logs -f      # View live logs
-```
+## Team and work split
 
-### Backend
-```bash
-docker-compose exec backend pytest           # Run tests
-pip install -r backend/requirements-dev.txt && black backend/   # Format code (black is a dev tool, not in the image)
-docker-compose exec backend python -m ...    # Python shell
-```
+| Member | GitHub | CI/CD work |
+|---|---|---|
+| Kais Oueriemmi | [@Kaisoueriemmi](https://github.com/Kaisoueriemmi) | F1–F4, F6, F12, shared Jenkins, app scope + tests |
+| Nesrine Bousrih | [@NesrineBousrih](https://github.com/NesrineBousrih) | F7, F8, F11, Dockerfile, report |
+| Mohamed Amine Bougueddima | [@mohamedamine596](https://github.com/mohamedamine596) | Git workflow, README (done); F5, F9, F10, demo (planned) |
 
-### Frontend
-```bash
-npm run type-check          # Type checking
-npm run lint                # ESLint
-npm run build               # Production build
-```
+Each member commits in the app, the tests or the Jenkinsfile through their own
+features (see the Status columns above for what is merged today).
+Workflow (branches, commits, pull requests, reviews): [CONTRIBUTING.md](CONTRIBUTING.md).
+Planning: Trello board `CID-JENKINS-PROJECT`.
 
----
+## Sources and licences
 
-## 📖 Documentation
+| What | Source | Licence |
+|---|---|---|
+| KilosTravel application (base code) | Kais Oueriemmi, this repo's initial commit | MIT ([LICENSE](LICENSE)) |
+| Frameworks and libraries | FastAPI, SQLAlchemy, Pydantic, pytest, Next.js (see `backend/requirements.txt`, `frontend/package.json`) | their own open-source licences |
+| Jenkins image | [jenkins/jenkins](https://hub.docker.com/r/jenkins/jenkins) | MIT |
+| Image scanner | [aquasec/trivy](https://github.com/aquasecurity/trivy) | Apache 2.0 |
+| Mail catcher | [axllent/mailpit](https://github.com/axllent/mailpit) | MIT |
 
-### For Developers
-1. [DEVELOPMENT.md](DEVELOPMENT.md) - Complete dev guide
-2. [docs/API.md](docs/API.md) - API reference
-3. [TESTING_GUIDE.md](TESTING_GUIDE.md) - Testing procedures
+The tests, the Dockerfiles, the Jenkinsfile, `.github/workflows/`, `ci/` and
+`jenkins/` are our own work.
 
-### For Deployment
-1. [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) - Pre-deployment
-2. [DOCKER_README.md](DOCKER_README.md) - Docker advanced
-3. [STRIPE_SETUP_GUIDE.md](STRIPE_SETUP_GUIDE.md) - Payment setup
+## More docs
 
-### For Stakeholders
-1. [MVP_PROJECT_COMPLETE.md](MVP_PROJECT_COMPLETE.md) - Executive summary
-2. [CHANGELOG.md](CHANGELOG.md) - Version history
-3. [DOCUMENTATION_INDEX.md](DOCUMENTATION_INDEX.md) - All docs
-
----
-
-## ✅ MVP Completion Status
-
-```
-🎯 Target: 100% | 📊 Actual: 100% | 🎉 Status: COMPLETE
-
-✅ Authentication (8 endpoints)
-✅ Flight Management (7 endpoints)
-✅ Wallet System (4 endpoints)
-✅ Notifications (7 endpoints) - NEW
-✅ Subscriptions (4 endpoints)
-✅ Transactions (4 endpoints)
-✅ Payments (3 endpoints)
-✅ UI Components (8 components)
-✅ Pages (13 pages)
-✅ Security & Rate Limiting
-✅ Full Documentation
-```
-
----
-
-## 🚢 Deployment
-
-### Staging
-```bash
-docker-compose -f docker-compose.staging.yml up -d
-```
-
-### Production
-```bash
-# Update .env with production values
-docker-compose -f docker-compose.prod.yml up -d
-```
-
-See [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) for complete guide.
-
----
-
-## 🐛 Troubleshooting
-
-### Backend won't start
-```bash
-docker-compose logs backend  # Check logs
-docker-compose down -v       # Clean rebuild
-docker-compose up -d --build
-```
-
-### Frontend connection error
-- Check `NEXT_PUBLIC_API_URL` in `.env.local`
-- Ensure backend is running on port 8000
-- Verify CORS settings
-
-### Database issues
-```bash
-docker-compose exec db psql -U kilostravel -d kilostravel
-```
-
-See [DEVELOPMENT.md](DEVELOPMENT.md) for more troubleshooting.
-
----
-
-## 📈 Performance
-
-| Component | Time | Target | Status |
-|-----------|------|--------|--------|
-| Frontend Load | 2.1s | < 3s | ✅ |
-| API Response | 250ms | < 500ms | ✅ |
-| Database Query | 100ms | < 200ms | ✅ |
-| OCR Processing | 4s | < 10s | ✅ |
-
----
-
-## 🔒 Security
-
-- ✅ JWT authentication
-- ✅ Password hashing (bcrypt)
-- ✅ Email verification
-- ✅ Rate limiting active
-- ✅ Input validation (Pydantic)
-- ✅ SQL injection protected (ORM)
-- ✅ XSS protection (React)
-- ✅ CORS configured
-
-**Security Score**: A+ ✅
-
----
-
-## 📚 Contributing
-
-We welcome contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
-
-### Development Workflow
-1. Create feature branch
-2. Make changes
-3. Write tests
-4. Submit pull request
-5. Code review
-6. Merge to main
-
----
-
-## 📞 Support
-
-- **Documentation**: [DOCUMENTATION_INDEX.md](DOCUMENTATION_INDEX.md)
-- **Issues**: [GitHub Issues](https://github.com/Kaisoueriemmi/KilosTravel/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/Kaisoueriemmi/KilosTravel/discussions)
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see [LICENSE](LICENSE) file for details.
-
----
-
-## 👥 Team
-
-**Project Lead**: Kais Oueriemmi
-
----
-
-## 🙏 Acknowledgments
-
-- Amadeus API for flight data
-- Google Vision API for OCR
-- Stripe for payments
-- NextJs, FastAPI, PostgreSQL communities
-
----
-
-## 🎉 Ready to Launch!
-
-KilosTravel MVP is **100% complete** and **production-ready**. 
-
-**[Get Started Now →](START_HERE.md)**
-
----
-
-**Made with ✈️ and ❤️**
-
-`Last Updated: February 4, 2026`
+- [docs/CICD_SCOPE.md](docs/CICD_SCOPE.md): features in scope, tests, pipeline stages
+- [jenkins/README.md](jenkins/README.md): start, check and back up the shared Jenkins
+- [screenshots/README.md](screenshots/README.md): proof of each pipeline result
+- [docs/GITHUB_ACTIONS_VS_JENKINS.md](docs/GITHUB_ACTIONS_VS_JENKINS.md): the GitHub Actions workflow compared with the Jenkinsfile
+- [docs/API.md](docs/API.md): API reference
+- [START_HERE.md](START_HERE.md): original app guide (frontend + backend)
