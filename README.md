@@ -82,15 +82,16 @@ RATE_LIMIT_ENABLED=false pytest -m http
 
 ## Addresses
 
-| Environment | URL | Deployed by |
-|---|---|---|
-| Local | http://localhost:8000 | `docker run` / `uvicorn` |
-| Staging | http://HOST:8081 | pipeline stage F9, automatic |
-| Production | http://HOST:8082 | pipeline stage F10, after manual approval |
-| Jenkins | http://HOST:8080 | [jenkins/README.md](jenkins/README.md) |
-| Mailpit | http://HOST:8025 | pipeline e-mails (F11) |
+| Environment | URL | Deployed by | Status |
+|---|---|---|---|
+| Local | http://localhost:8000 | `docker run` / `uvicorn` | done |
+| Staging | http://HOST:8081 | pipeline stage F9, automatic | planned |
+| Production | http://HOST:8082 | pipeline stage F10, after manual approval | planned |
+| Jenkins | http://HOST:8080 | [jenkins/README.md](jenkins/README.md) | done |
+| Mailpit | http://HOST:8025 | pipeline e-mails (F11) | done |
 
-`HOST` is the machine running the shared Jenkins.
+`HOST` is the machine running the shared Jenkins. "planned" rows are not
+delivered yet; the status changes to "done" when their pull request is merged.
 
 | Check | Request | Expected answer |
 |---|---|---|
@@ -109,25 +110,34 @@ Proof: [screenshots/06-dockerhub-tags.png](screenshots/06-dockerhub-tags.png).
 
 ## Pipeline
 
-| Stage | Feature | Owner |
-|---|---|---|
-| Checkout from Git (Pipeline script from SCM) | F1 | Kais |
-| Build: venv + `pip install`, versioned archive | F2 | Kais |
-| Unit tests // HTTP tests (parallel) | F3 | Kais |
-| JUnit reports | F4 | Kais |
-| Parameters `DEPLOY_ENV` + 1 more | F5 | Amine |
-| Archive artifacts + reports, fingerprinted | F6 | Kais |
-| Docker image, only if green, tag `version.build` | F7 | Nesrine |
-| Push to Docker Hub with credentials | F8 | Nesrine |
-| Deploy to staging (8081) + smoke test | F9 | Amine |
-| Production (8082) after approval | F10 | Amine |
-| E-mail on success and failure (Mailpit) | F11 | Nesrine |
-| Clean workspace (`cleanWs()`) | F12 | Kais |
+| Stage | Feature | Owner | Status |
+|---|---|---|---|
+| Checkout from Git (Pipeline script from SCM) | F1 | Kais | done |
+| Build: venv + `pip install`, versioned archive | F2 | Kais | done |
+| Unit tests // HTTP tests (parallel) | F3 | Kais | done |
+| JUnit reports | F4 | Kais | done |
+| Parameters `DEPLOY_ENV` + 1 more | F5 | Amine | planned |
+| Archive artifacts + reports, fingerprinted | F6 | Kais | done |
+| Docker image, only if green, tag `version.build` | F7 | Nesrine | done |
+| Push to Docker Hub with credentials | F8 | Nesrine | done |
+| Deploy to staging (8081) + smoke test | F9 | Amine | planned |
+| Production (8082) after approval | F10 | Amine | planned |
+| E-mail on success and failure (Mailpit) | F11 | Nesrine | done |
+| Clean workspace (`cleanWs()`) | F12 | Kais | done |
 
-Bonus work: HTTP tests against app + PostgreSQL containers, coverage (build is
-yellow under 70 %), pollSCM + nightly cron, timeouts and `retry(3)` (Kais);
-HEALTHCHECK, flake8, Trivy, GitHub Actions (Nesrine); rollback job, multibranch
-+ PR builds, Slack (Amine).
+| Bonus | Owner | Status |
+|---|---|---|
+| HTTP tests against app + PostgreSQL containers | Kais | done |
+| Coverage, build yellow under 70 % | Kais | done |
+| pollSCM + nightly cron | Kais | done |
+| Timeouts and `retry(3)` | Kais | done |
+| Dockerfile `HEALTHCHECK` | Nesrine | done |
+| flake8 code quality stage | Nesrine | done |
+| Trivy scan, CRITICAL stops the pipeline | Nesrine | done |
+| GitHub Actions workflow vs Jenkinsfile | Nesrine | done |
+| Rollback job to redeploy an older tag | Amine | planned |
+| Multibranch pipeline + pull request builds | Amine | planned |
+| Slack notification | Amine | planned |
 
 ## Team and work split
 
@@ -135,9 +145,10 @@ HEALTHCHECK, flake8, Trivy, GitHub Actions (Nesrine); rollback job, multibranch
 |---|---|---|
 | Kais Oueriemmi | [@Kaisoueriemmi](https://github.com/Kaisoueriemmi) | F1–F4, F6, F12, shared Jenkins, app scope + tests |
 | Nesrine Bousrih | [@NesrineBousrih](https://github.com/NesrineBousrih) | F7, F8, F11, Dockerfile, report |
-| Mohamed Amine Bougueddima | [@mohamedamine596](https://github.com/mohamedamine596) | F5, F9, F10, Git workflow, README, demo |
+| Mohamed Amine Bougueddima | [@mohamedamine596](https://github.com/mohamedamine596) | Git workflow, README (done); F5, F9, F10, demo (planned) |
 
-Each member has commits in the app code, the tests and the Jenkinsfile.
+Each member commits in the app, the tests or the Jenkinsfile through their own
+features (see the Status columns above for what is merged today).
 Workflow (branches, commits, pull requests, reviews): [CONTRIBUTING.md](CONTRIBUTING.md).
 Planning: Trello board `CID-JENKINS-PROJECT`.
 
