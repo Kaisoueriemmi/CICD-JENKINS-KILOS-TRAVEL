@@ -2,7 +2,9 @@
 # Multi-stage build for optimization
 
 # Stage 1: Base image with dependencies
-FROM python:3.11-slim AS base
+# Pinned to an exact patch release (Python 3.11.18, Debian 13 "trixie") so
+# every build starts from the same base; bump it when a new patch is out.
+FROM python:3.11.18-slim-trixie AS base
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
