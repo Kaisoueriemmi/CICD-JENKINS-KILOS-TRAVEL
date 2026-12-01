@@ -237,6 +237,10 @@ pipeline {
                             exit 1
                         fi
                         echo "Trivy: no fixable CRITICAL vulnerability"
+
+                        # 3. HIGH findings are tracked, not blocking: one summary line
+                        high=$(grep -o 'HIGH: [0-9]*' build/trivy-report.log | awk '{s += $2} END {print s + 0}')
+                        echo "Trivy: $high fixable HIGH vulnerabilities (listed in build/trivy-report.log, not blocking)"
                     '''
                 }
             }

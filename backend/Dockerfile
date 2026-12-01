@@ -2,7 +2,9 @@
 # Multi-stage build for optimization
 
 # Stage 1: Base image with dependencies
-FROM python:3.11-slim AS base
+# Pinned to an exact patch release (Python 3.11.18, Debian 13 "trixie") so
+# every build starts from the same base; bump it when a new patch is out.
+FROM python:3.11.18-slim-trixie AS base
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
@@ -36,8 +38,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Stage 3: Development
 FROM dependencies AS development
 
-# Install development dependencies
-RUN pip install --no-cache-dir watchdog
+# Install development dependencies (black, ...) and the reloader
+COPY requirements-dev.txt .
+RUN pip install --no-cache-dir -r requirements-dev.txt watchdog
 
 # Copy application code
 COPY . .

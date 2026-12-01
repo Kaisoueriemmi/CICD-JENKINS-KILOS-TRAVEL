@@ -91,3 +91,18 @@ it is still listed in the report. Long-term option: move to PyJWT.
 
 Other findings (HIGH and lower: starlette, python-multipart, protobuf...) are in the
 report and do not stop the pipeline.
+
+First real run: build #11 (01/12) is green, Trivy found **0 CRITICAL and 14 HIGH**
+(2 in Debian packages, 12 in Python packages). Agreed with Kais: CRITICAL stays the
+blocking threshold; HIGH are listed in the report and summed up in one console line
+(`Trivy: N fixable HIGH vulnerabilities ... not blocking`) so we can follow them.
+Follow-up to lower the HIGH count:
+
+| Finding | Fix |
+|---|---|
+| starlette 0.35.1 (3 HIGH) | FastAPI 0.109.0 -> 0.165.0, which brings Starlette 1.10.0 (Pydantic 2.5.3 -> 2.14.4, required by this FastAPI) |
+| python-multipart 0.0.6 (5 HIGH) | 0.0.34 |
+| protobuf 4.25.9 (1 HIGH) | google-cloud-vision 3.5.0 -> 3.16.0, which brings protobuf 7 |
+| black 24.1.1 (1 HIGH) | dev tool: moved to `requirements-dev.txt` (black 26.10.1), installed only in the `development` stage, not in the production image |
+| wheel / jaraco.context inside setuptools (2 HIGH) | setuptools 84.2.1 pinned in `requirements.txt` |
+| Debian packages (2 HIGH) | base image pinned to `python:3.11.18-slim-trixie` (latest patch, reproducible builds); a Debian fix arrives with the next patch of that image. Vulnerabilities without any fix are skipped by `--ignore-unfixed` |
