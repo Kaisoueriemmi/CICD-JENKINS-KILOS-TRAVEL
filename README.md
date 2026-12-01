@@ -198,7 +198,7 @@ docker-compose logs -f      # View live logs
 ### Backend
 ```bash
 docker-compose exec backend pytest           # Run tests
-docker-compose exec backend black .          # Format code
+pip install -r backend/requirements-dev.txt && black backend/   # Format code (black is a dev tool, not in the image)
 docker-compose exec backend python -m ...    # Python shell
 ```
 

@@ -36,8 +36,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Stage 3: Development
 FROM dependencies AS development
 
-# Install development dependencies
-RUN pip install --no-cache-dir watchdog
+# Install development dependencies (black, ...) and the reloader
+COPY requirements-dev.txt .
+RUN pip install --no-cache-dir -r requirements-dev.txt watchdog
 
 # Copy application code
 COPY . .
