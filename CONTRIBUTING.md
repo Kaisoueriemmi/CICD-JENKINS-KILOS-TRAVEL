@@ -27,7 +27,7 @@ Name: `firstname/feature-name`, lowercase, words separated by `-`.
 | Example | Card |
 |---|---|
 | `kais/http-tests` | [CI] F3 Unit + HTTP tests |
-| `nesrine/docker-push` | [CI] F8 Push image to Docker Hub |
+| `nesrine/docker-image-push` | [CI] F8 Push image to Docker Hub |
 | `amine/staging-stage` | [CD] F9 Deploy to staging |
 
 ```bash
@@ -62,15 +62,17 @@ committed, the commit messages are clear, and the README/docs are updated.
 
 ## 5. Work split
 
-Each member has commits in the **app code, the tests and the Jenkinsfile**.
+Each member commits in the app, the tests or the Jenkinsfile through their own
+features.
 
 | Member | Pipeline features | Other work |
 |---|---|---|
-| Kais | F1 SCM job, F2 Build, F3 parallel tests, F4 JUnit, F6 archive, F12 cleanWs | App scope + `/health`, shared Jenkins, coverage, triggers, timeouts/retries, app + DB containers |
-| Nesrine | F7 Docker image, F8 Push to Docker Hub, F11 Email (Mailpit) | Dockerfile, HEALTHCHECK, flake8 stage, Trivy scan, GitHub Actions, report |
-| Mohamed Amine | F5 Parameters, F9 Staging (8081), F10 Production (8082) | Git workflow, README, rollback job, multibranch, Slack, demo |
+| Kais | F1 SCM job, F2 Build, F3 parallel tests, F4 JUnit, F6 archive, F12 cleanWs (done) | App scope + `/health`, shared Jenkins, coverage, triggers, timeouts/retries, app + DB containers (done) |
+| Nesrine | F7 Docker image, F8 Push to Docker Hub, F11 Email (Mailpit) (done) | Dockerfile, HEALTHCHECK, flake8 stage, Trivy scan, GitHub Actions (done); report (planned) |
+| Mohamed Amine | F5 Parameters, F9 Staging (8081), F10 Production (8082) (planned) | Git workflow, README (done); rollback job, multibranch, Slack, demo (planned) |
 
-The full list is on the Trello board.
+The README's Status columns show what is merged today. The full list is on the
+Trello board.
 
 ## 6. Run the tests before pushing
 
