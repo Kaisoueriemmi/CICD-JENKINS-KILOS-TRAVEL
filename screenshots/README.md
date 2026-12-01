@@ -18,7 +18,7 @@ One PNG per line, with the exact file name below. Take them on the shared Jenkin
 | 10 | `10-approval-input.png` | The "Deploy to production?" approval step | F10 | ⬜ |
 | 11 | `11-mailpit-email.png` | Mailpit: "[KilosTravel] SUCCESS - version 1.0.10 (build #10)" sent to the team | F11 | ✅ |
 | 12 | `12-github-contributors.png` | GitHub Insights > Contributors: all three members | history | ⬜ |
-| 13 | `13-github-merged-prs.png` | GitHub pull requests: every change merged through a reviewed PR | history | ⬜ |
+| 13 | `13-github-merged-prs.png` | GitHub pull requests: merged PRs #6 to #15, all with an approving review and green checks (#1 to #4, the initial setup, were merged before the review rule; they got a post-merge review comment on 01/12) | history | ✅ |
 
 Tick a line (⬜ -> ✅) in the same pull request that adds its PNG.
 
