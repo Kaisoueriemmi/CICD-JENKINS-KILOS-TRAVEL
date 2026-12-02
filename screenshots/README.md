@@ -17,7 +17,7 @@ One PNG per line, with the exact file name below. Take them on the shared Jenkin
 | 9 | `09-app-production.png` | The app in the browser on production: `http://HOST:8082/health` | F10 | ⬜ |
 | 10 | `10-approval-input.png` | The "Deploy to production?" approval step | F10 | ⬜ |
 | 11 | `11-mailpit-email.png` | Mailpit: "[KilosTravel] SUCCESS - version 1.0.10 (build #10)" sent to the team | F11 | ✅ |
-| 12 | `12-github-contributors.png` | GitHub Insights > Contributors: all three members | history | ⬜ |
+| 12 | `12-github-commits-three-members.png` | GitHub commit history of `main`: commits by Kais, Nesrine and Amine (Amine's CI/CD code commits will be added when F5, F9, F10 land) | history | ✅ |
 | 13 | `13-github-merged-prs.png` | GitHub pull requests: merged PRs #6 to #15, all with an approving review and green checks (#1 to #4, the initial setup, were merged before the review rule; they got a post-merge review comment on 01/12) | history | ✅ |
 
 Tick a line (⬜ -> ✅) in the same pull request that adds its PNG.
