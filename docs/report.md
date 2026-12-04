@@ -1,0 +1,144 @@
+# KilosTravel CI/CD pipeline: project report
+
+Team: Kais Oueriemmi, Mohamed Amine Bougueddima, Nesrine Bousrih.
+Repository: https://github.com/Kaisoueriemmi/CICD-JENKINS-KILOS-TRAVEL
+
+> Working draft, exported to `report.pdf` (3 to 5 pages) at the end.
+> Each member writes their own stages; every section lands through a reviewed pull request.
+> `TODO (name)` marks a part that member still has to write.
+
+## 1. The project in short
+
+KilosTravel is a FastAPI (Python 3.11) backend that turns unused baggage allowance into
+credit. We built a Jenkins pipeline that takes every commit from GitHub to a tested,
+scanned and versioned Docker image on Docker Hub and tells the team by e-mail. The
+deployment to staging and production is planned (F9, F10, in progress).
+
+| Tool | Role in the project |
+|---|---|
+| GitHub | Code, one branch and one pull request per change, `main` protected (1 approval) |
+| Jenkins LTS (JDK 21) in Docker | The pipeline, shared by the team (configuration as code in `jenkins/`) |
+| Docker / Docker Hub | The app image, versioned `1.0.<build number>` |
+| Mailpit | Catches the pipeline e-mails, nothing leaves the CI network |
+| Trivy | Scans the image for known vulnerabilities before the push |
+| GitHub Actions | Runs build + tests on every push and pull request |
+| Trello | Scrum board: backlog, sprints, Definition of Done |
+
+## 2. The pipeline at a glance
+
+![Green run in Blue Ocean](../screenshots/01-blueocean-green-parallel.png)
+
+`TODO (Kais)`: replace with a screenshot of a recent full run (run #12 or later, with
+Code quality and the Trivy scan).
+
+| # | Stage | Feature | What it does | Why | Author |
+|---|---|---|---|---|---|
+| 1 | Checkout | F1 | Gets the code, Dockerfile and Jenkinsfile from Git | One source of truth | Kais |
+| 2 | Build | F2 | Creates the virtualenv, installs dependencies, compiles, archives the app | Fails fast on a broken install | Kais |
+| 3 | Code quality | bonus | flake8 on the backend | Style problems and unused code caught early | Nesrine |
+| 4 | Tests: unit // HTTP | F3, F4 | Two test stages in parallel, JUnit reports | Fast feedback, real HTTP checks | Kais |
+| 5 | HTTP tests vs PostgreSQL | bonus | The app and PostgreSQL in containers, HTTP tests against them | Same database type as production | Kais |
+| 6 | Coverage | bonus | Merges coverage, yellow under 70 % | Untested code is visible | Kais |
+| 7 | Docker image | F7 | Builds the image only if everything is green | Never package failing code | Nesrine |
+| 8 | Security scan (Trivy) | bonus | Scans the image, a fixable CRITICAL stops the build | Never publish a known critical hole | Nesrine |
+| 9 | Push to Docker Hub | F8 | Pushes the versioned image with a stored token | Staging and production pull the same image | Nesrine |
+| 10 | Deploy to staging (planned) | F9 | Runs the image on port 8081 + smoke test | `TODO (Amine)` | Amine |
+| 11 | Deploy to production (planned) | F10 | Manual approval, then port 8082 | `TODO (Amine)` | Amine |
+| post | E-mail, archive, clean | F11, F6, F12 | E-mail on every outcome, artifacts with fingerprints, clean workspace | The team knows the result without watching Jenkins | Nesrine, Kais |
+
+## 3. Stages in detail
+
+### 3.1 Continuous integration (F1 to F4, F6, F12)
+
+`TODO (Kais)`: checkout, build, parallel tests, JUnit reports, archived artifacts,
+clean workspace.
+
+### 3.2 Image, push and e-mail (F7, F8, F11)
+
+**F7, Docker image.** The stage runs only when the build is still green
+(`when { currentBuild.currentResult == 'SUCCESS' }`): a failed or yellow test run never
+produces an image. It builds the `production` stage of `backend/Dockerfile` (Python
+3.11.18 on Debian 13, non-root user, `HEALTHCHECK` on `/health`) and tags it
+`$IMAGE_REPO:1.0.<build number>`, never `latest`, so every image points to one build.
+`IMAGE_REPO` comes from `DOCKERHUB_USER` in the Jenkins configuration, so the image name
+always matches the account of the stored token.
+
+**F8, push to Docker Hub.** The Read & Write token is a Jenkins credential
+(`dockerhub-creds`), used inside `withCredentials`. The shell reads it from an
+environment variable (`docker login --password-stdin`): it is never in Git, never on the
+command line, and masked in the log. The push is wrapped in `retry(3)` and a 10-minute
+`timeout`, and `docker logout` runs in `post { always }`. Proof: tag `1.0.10` on Docker
+Hub (screenshot 06).
+
+**F11, e-mail.** `post { success / unstable / failure / aborted }` calls one helper,
+`notifyTeam(status)`, which sends an HTML e-mail with `emailext` to the team: subject
+`[KilosTravel] <RESULT> - version 1.0.<build> (build #<n>)`, then the job, branch,
+commit and links to the build and its test report. Mailpit catches it. `cleanWs()` moved
+to `post { cleanup }`, which runs last, after the e-mails. Proof: screenshot 11.
+
+### 3.3 Continuous delivery (F5, F9, F10)
+
+`TODO (Amine)`: pipeline parameters, staging on port 8081 with the smoke test
+(`/health` and `/api/v1/baggage/credit`), production on port 8082 after manual approval.
+
+## 4. Bonus features: the problem each one solves
+
+| Bonus | Problem it solves | How | Proof | Author |
+|---|---|---|---|---|
+| Code quality (flake8) | Unused imports and messy code reach `main` unseen | Own stage, rules in `backend/.flake8`; any finding makes the build yellow, so no image | 479 findings with our `backend/.flake8` (539 without exclusions) fixed to 0 before the stage was added; report `build/flake8.log` | Nesrine |
+| Trivy security scan | An image with a known vulnerability could be published | `aquasec/trivy:0.76.2` (pinned) between image and push; a fixable CRITICAL fails the build; HIGH listed and counted, not blocking | Run #11: 0 CRITICAL, 14 HIGH. Run #12: 1 HIGH | Nesrine |
+| GitHub Actions vs Jenkinsfile | No check on a pull request when the Jenkins host is off | `.github/workflows/ci.yml`: build, then unit and HTTP tests in parallel, on every push and PR | A green or red check on every pull request since #10 was merged; comparison in `docs/GITHUB_ACTIONS_VS_JENKINS.md` | Nesrine |
+| Dockerfile HEALTHCHECK | Docker cannot tell a running but broken container | `HEALTHCHECK` on `/health` every 30 s in the production stage; `docker ps` shows `(healthy)` | Checked by hand (`docker ps`); `TODO (Amine)`: the F9 smoke test also calls `/health` | Nesrine (check), Amine (smoke test) |
+| App + PostgreSQL in containers | `TODO (Kais)` | | | Kais |
+| Coverage, yellow under 70 % | `TODO (Kais)` | | | Kais |
+| Automatic triggers | `TODO (Kais)` | `pollSCM` every 5 minutes, nightly cron | | Kais |
+| Timeouts and retries | `TODO (Kais)` | | | Kais |
+| Shared Jenkins as code | `TODO (Kais)` | | | Kais |
+| `TODO (Amine)`: rollback, multibranch, Slack | | | | Amine |
+
+**GitHub Actions or Jenkins?** We keep both. GitHub Actions gives a fast check on every
+pull request, needs no server and is always on. Jenkins is the delivery pipeline: it is
+the only one that reaches our Docker host, staging, production, the approval step and
+Mailpit. Full comparison: `docs/GITHUB_ACTIONS_VS_JENKINS.md`.
+
+## 5. How we worked
+
+- Scrum on Trello: 3 sprints, a Definition of Done, one card per feature with its owner.
+- One branch per change (`<firstname>/...`), one pull request, reviewed by another member
+  before merge. Since 2 December, `main` is protected: a pull request and 1 approval are
+  required.
+- The pull requests #1 to #4 (initial setup, 21 to 22 November) were merged before the
+  review rule was in place; since #6, every change goes through a reviewed pull request.
+  #1 to #4 got a post-merge review comment on 1 December.
+
+## 6. Problems we met and how we solved them
+
+**1. The image went to the wrong Docker Hub account.** The image name was written by hand
+(`aminebougui/kilostravel-backend`) while the Jenkins credential held another account's
+token, so the push would have been refused. Fix: `IMAGE_REPO` is now built from
+`DOCKERHUB_USER`, the same setting as the credential, and the build stops with a clear
+message if it is empty.
+
+**2. Merges stopped starting builds.** After the shared Jenkins was recreated, the merges
+of pull requests #12 and #13 started no build: the job had no triggers. Jenkins registers
+the `pollSCM` and cron triggers of a Jenkinsfile only after running it once. Fix: one
+manual "Build Now" (run #11); the job configuration then showed Poll SCM `H/5 * * * *`
+and the nightly cron again.
+
+**3. The first security scan found 14 HIGH vulnerabilities.** Before Trivy, the
+dependencies already had 5 CRITICAL advisories (4 in Pillow 10.2.0, 1 in python-jose 3.3.0), so the
+new stage would have failed every build: we upgraded both first. Trivy's first run (#11)
+then found 0 CRITICAL and 14 HIGH. We kept CRITICAL as the only blocking threshold,
+upgraded FastAPI (with Starlette), python-multipart, google-cloud-vision and setuptools,
+moved the dev tool `black` out of the production image and pinned the base image to
+`python:3.11.18-slim-trixie`. Run #12: 1 HIGH left, in a Debian package whose fix comes
+with the next base image patch. The 42 tests passed at each step.
+
+Also met: with 4 uvicorn workers, one crashed at start-up with
+`table users already exists` (every worker created the tables at once); the image now
+starts 1 worker by default (`WEB_CONCURRENCY`).
+`TODO (Kais)`: the `jenkins_home` volume permissions, if we keep it.
+
+## 7. Screenshots
+
+The list and status of the 13 screenshots is in `screenshots/README.md`.
