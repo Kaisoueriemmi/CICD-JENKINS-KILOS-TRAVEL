@@ -26,10 +26,10 @@ deployment to staging and production is planned (F9, F10, in progress).
 
 ## 2. The pipeline at a glance
 
-![Green run in Blue Ocean](../screenshots/01-blueocean-green-parallel.png)
+![Run #16 in Blue Ocean: all stages green](../screenshots/01b-blueocean-run-16-full-pipeline.png)
 
-`TODO (Kais)`: replace with a screenshot of a recent full run (run #12 or later, with
-Code quality and the Trivy scan).
+Run #16 (started by the nightly trigger): every stage is green, from Checkout to the push
+to Docker Hub, with Code quality, the parallel tests, PostgreSQL, Coverage and the Trivy scan.
 
 | # | Stage | Feature | What it does | Why | Author |
 |---|---|---|---|---|---|
