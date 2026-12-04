@@ -11,13 +11,13 @@ Repository: https://github.com/Kaisoueriemmi/CICD-JENKINS-KILOS-TRAVEL
 
 KilosTravel is a FastAPI (Python 3.11) backend that turns unused baggage allowance into
 credit. We built a Jenkins pipeline that takes every commit from GitHub to a tested,
-scanned and versioned Docker image on Docker Hub, then to staging and production, and
-tells the team by e-mail.
+scanned and versioned Docker image on Docker Hub and tells the team by e-mail. The
+deployment to staging and production is planned (F9, F10, in progress).
 
 | Tool | Role in the project |
 |---|---|
 | GitHub | Code, one branch and one pull request per change, `main` protected (1 approval) |
-| Jenkins 2.580 in Docker | The pipeline, shared by the team (configuration as code in `jenkins/`) |
+| Jenkins LTS (JDK 21) in Docker | The pipeline, shared by the team (configuration as code in `jenkins/`) |
 | Docker / Docker Hub | The app image, versioned `1.0.<build number>` |
 | Mailpit | Catches the pipeline e-mails, nothing leaves the CI network |
 | Trivy | Scans the image for known vulnerabilities before the push |
@@ -42,8 +42,8 @@ Code quality and the Trivy scan).
 | 7 | Docker image | F7 | Builds the image only if everything is green | Never package failing code | Nesrine |
 | 8 | Security scan (Trivy) | bonus | Scans the image, a fixable CRITICAL stops the build | Never publish a known critical hole | Nesrine |
 | 9 | Push to Docker Hub | F8 | Pushes the versioned image with a stored token | Staging and production pull the same image | Nesrine |
-| 10 | Deploy to staging | F9 | Runs the image on port 8081 + smoke test | `TODO (Amine)` | Amine |
-| 11 | Deploy to production | F10 | Manual approval, then port 8082 | `TODO (Amine)` | Amine |
+| 10 | Deploy to staging (planned) | F9 | Runs the image on port 8081 + smoke test | `TODO (Amine)` | Amine |
+| 11 | Deploy to production (planned) | F10 | Manual approval, then port 8082 | `TODO (Amine)` | Amine |
 | post | E-mail, archive, clean | F11, F6, F12 | E-mail on every outcome, artifacts with fingerprints, clean workspace | The team knows the result without watching Jenkins | Nesrine, Kais |
 
 ## 3. Stages in detail
@@ -85,7 +85,7 @@ to `post { cleanup }`, which runs last, after the e-mails. Proof: screenshot 11.
 
 | Bonus | Problem it solves | How | Proof | Author |
 |---|---|---|---|---|
-| Code quality (flake8) | Unused imports and messy code reach `main` unseen | Own stage, rules in `backend/.flake8`; any finding makes the build yellow, so no image | 494 findings fixed to 0 before the stage was added; report `build/flake8.log` | Nesrine |
+| Code quality (flake8) | Unused imports and messy code reach `main` unseen | Own stage, rules in `backend/.flake8`; any finding makes the build yellow, so no image | 479 findings with our `backend/.flake8` (539 without exclusions) fixed to 0 before the stage was added; report `build/flake8.log` | Nesrine |
 | Trivy security scan | An image with a known vulnerability could be published | `aquasec/trivy:0.76.2` (pinned) between image and push; a fixable CRITICAL fails the build; HIGH listed and counted, not blocking | Run #11: 0 CRITICAL, 14 HIGH. Run #12: 1 HIGH | Nesrine |
 | GitHub Actions vs Jenkinsfile | No check on a pull request when the Jenkins host is off | `.github/workflows/ci.yml`: build, then unit and HTTP tests in parallel, on every push and PR | A green or red check on every pull request since #10 was merged; comparison in `docs/GITHUB_ACTIONS_VS_JENKINS.md` | Nesrine |
 | Dockerfile HEALTHCHECK | Docker cannot tell a running but broken container | `HEALTHCHECK` on `/health` every 30 s in the production stage; `docker ps` shows `(healthy)` | Checked by hand (`docker ps`); `TODO (Amine)`: the F9 smoke test also calls `/health` | Nesrine (check), Amine (smoke test) |
@@ -126,7 +126,7 @@ manual "Build Now" (run #11); the job configuration then showed Poll SCM `H/5 * 
 and the nightly cron again.
 
 **3. The first security scan found 14 HIGH vulnerabilities.** Before Trivy, the
-dependencies already had 6 CRITICAL advisories (Pillow 10.2.0, python-jose 3.3.0), so the
+dependencies already had 5 CRITICAL advisories (4 in Pillow 10.2.0, 1 in python-jose 3.3.0), so the
 new stage would have failed every build: we upgraded both first. Trivy's first run (#11)
 then found 0 CRITICAL and 14 HIGH. We kept CRITICAL as the only blocking threshold,
 upgraded FastAPI (with Starlette), python-multipart, google-cloud-vision and setuptools,
