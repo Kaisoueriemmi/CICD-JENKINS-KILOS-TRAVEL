@@ -26,10 +26,10 @@ deployment to staging and production is planned (F9, F10, in progress).
 
 ## 2. The pipeline at a glance
 
-![Green run in Blue Ocean](../screenshots/01-blueocean-green-parallel.png)
+![Run #16 in Blue Ocean: all stages green](../screenshots/01b-blueocean-run-16-full-pipeline.png)
 
-`TODO (Kais)`: replace with a screenshot of a recent full run (run #12 or later, with
-Code quality and the Trivy scan).
+Run #16 (started by the nightly trigger): every stage is green, from Checkout to the push
+to Docker Hub, with Code quality, the parallel tests, PostgreSQL, Coverage and the Trivy scan.
 
 | # | Stage | Feature | What it does | Why | Author |
 |---|---|---|---|---|---|
@@ -50,8 +50,25 @@ Code quality and the Trivy scan).
 
 ### 3.1 Continuous integration (F1 to F4, F6, F12)
 
-`TODO (Kais)`: checkout, build, parallel tests, JUnit reports, archived artifacts,
-clean workspace.
+**F1, checkout.** The job `kilostravel-pipeline` is a "Pipeline script from SCM": Jenkins
+reads the `Jenkinsfile` from GitHub, so the pipeline is versioned with the code.
+
+**F2, build.** In a `python:3.11-slim` container, the stage creates a virtual environment,
+installs `backend/requirements.txt`, compiles the app (`compileall`) and packs the source
+as `build/dist/kilostravel-backend-<build>.tar.gz`.
+
+**F3, parallel tests.** Unit tests (`pytest -m unit`) and HTTP tests (`ci/run_http_tests.sh`)
+run side by side. A failing test (pytest exit code 1) marks the build UNSTABLE (yellow);
+tests that cannot run at all stop it (red). Either way the Docker stages are skipped:
+they only run when `currentBuild.currentResult == 'SUCCESS'`.
+
+**F4, JUnit reports.** Each test stage writes a JUnit XML file in `build/test-results/`;
+`junit` in `post { always }` shows them on the build's Test Result page.
+
+**F6, archived artifacts.** `archiveArtifacts` keeps the source archive, the test reports,
+the coverage report and the `build/*.log` files, with `fingerprint: true`.
+
+**F12, clean workspace.** `cleanWs()` in `post { cleanup }` (see 3.2).
 
 ### 3.2 Image, push and e-mail (F7, F8, F11)
 
@@ -89,11 +106,11 @@ to `post { cleanup }`, which runs last, after the e-mails. Proof: screenshot 11.
 | Trivy security scan | An image with a known vulnerability could be published | `aquasec/trivy:0.76.2` (pinned) between image and push; a fixable CRITICAL fails the build; HIGH listed and counted, not blocking | Run #11: 0 CRITICAL, 14 HIGH. Run #12: 1 HIGH | Nesrine |
 | GitHub Actions vs Jenkinsfile | No check on a pull request when the Jenkins host is off | `.github/workflows/ci.yml`: build, then unit and HTTP tests in parallel, on every push and PR | A green or red check on every pull request since #10 was merged; comparison in `docs/GITHUB_ACTIONS_VS_JENKINS.md` | Nesrine |
 | Dockerfile HEALTHCHECK | Docker cannot tell a running but broken container | `HEALTHCHECK` on `/health` every 30 s in the production stage; `docker ps` shows `(healthy)` | Checked by hand (`docker ps`); `TODO (Amine)`: the F9 smoke test also calls `/health` | Nesrine (check), Amine (smoke test) |
-| App + PostgreSQL in containers | `TODO (Kais)` | | | Kais |
-| Coverage, yellow under 70 % | `TODO (Kais)` | | | Kais |
-| Automatic triggers | `TODO (Kais)` | `pollSCM` every 5 minutes, nightly cron | | Kais |
-| Timeouts and retries | `TODO (Kais)` | | | Kais |
-| Shared Jenkins as code | `TODO (Kais)` | | | Kais |
+| App + PostgreSQL in containers | The plain HTTP tests use SQLite, which can hide PostgreSQL-only problems | `ci/docker-compose.ci.yml`: `postgres:15-alpine`, the app image and a test container on one private network; HTTP tests run against them, then `down -v` | Stage `HTTP tests vs PostgreSQL`; report `build/test-results/db.xml` | Kais |
+| Coverage, yellow under 70 % | Untested code goes unnoticed | `Coverage` stage merges the coverage files, writes XML and HTML, `coverage report --fail-under=70` turns the build yellow (`COVERAGE_MIN`) | Screenshot 05: 77 % against a 70 % threshold | Kais |
+| Automatic triggers | Nobody has to click "Build Now" | `pollSCM('H/5 * * * *')` plus a nightly `cron('H 2 * * *')` | The merge of #15 started run #12 by itself | Kais |
+| Timeouts and retries | A stuck build blocks the only Jenkins; a network blip fails a push | `timeout(30 MINUTES)` on the whole pipeline, `timeout(10 MINUTES)` and `retry(3)` on the Docker Hub push, `timeout(15 MINUTES)` on the Trivy scan | In `Jenkinsfile` (`options`, push and scan stages) | Kais |
+| Shared Jenkins as code | A hand-configured Jenkins cannot be rebuilt or shared | `jenkins/`: Dockerfile (LTS JDK 21 + Docker client and Compose plugin), `plugins.txt`, `casc.yaml` (users, credentials, Mailpit, the job), reached by the team through Tailscale | Config reviewed in pull requests, in `jenkins/` | Kais |
 | `TODO (Amine)`: rollback, multibranch, Slack | | | | Amine |
 
 **GitHub Actions or Jenkins?** We keep both. GitHub Actions gives a fast check on every
@@ -137,7 +154,11 @@ with the next base image patch. The 42 tests passed at each step.
 Also met: with 4 uvicorn workers, one crashed at start-up with
 `table users already exists` (every worker created the tables at once); the image now
 starts 1 worker by default (`WEB_CONCURRENCY`).
-`TODO (Kais)`: the `jenkins_home` volume permissions, if we keep it.
+**4. Jenkins crashed in a loop after the image changed.** The new Jenkins image runs as
+user 1000, but the `jenkins_home` volume still held files owned by root from the old
+container, so Jenkins could not write and kept restarting. Fix: `chown` of the volume to
+the Jenkins user, then restart. Since the configuration is code, a rebuilt Jenkins comes
+back with the same users, credentials and job; only the volume needed repair.
 
 ## 7. Screenshots
 
