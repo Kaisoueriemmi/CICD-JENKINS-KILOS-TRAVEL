@@ -294,10 +294,20 @@ pipeline {
             }
         }
 
-        // TODO Amine (F9): Deploy to staging (port 8081) + smoke test:
-        //   GET /health -> {"status": "healthy", ...}
-        //   GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18
-        //       -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+        // F9 - deploy the pushed image on staging (port 8081) and smoke-test it.
+        // Runs on the "deploy" agent (agent-kais), so staging and production stay
+        // on the same machine. The image is pulled from Docker Hub: the build may
+        // have run on another agent, so the local image cannot be assumed.
+        // A wrong smoke-test answer makes the run red and stops it.
+        stage('Deploy to staging') {
+            when { expression { currentBuild.currentResult == 'SUCCESS' } }
+            agent { label 'deploy' }
+            options { skipDefaultCheckout() }
+            steps {
+                deployAndSmokeTest('staging', '8081')
+            }
+        }
+
         // TODO Amine (F10): Production on port 8082 after input approval
     }
 
@@ -333,6 +343,80 @@ def markTestResult(String name, int status) {
         unstable("${name}: some tests failed")
     } else if (status != 0) {
         error("${name}: tests could not run (exit code ${status})")
+    }
+}
+
+// F9 / F10 - pull IMAGE_REPO:IMAGE_TAG from Docker Hub, (re)start the container
+// "kilostravel-<envName>" on <port>, then smoke-test it. The smoke test runs
+// curl inside the container (docker exec): the agent itself is a container, so
+// the host port is not reachable from it as localhost. Each answer must be
+// EXACTLY the expected JSON, otherwise the stage fails.
+def deployAndSmokeTest(String envName, String port) {
+    withEnv(["TARGET_ENV=${envName}", "TARGET_PORT=${port}", "CONTAINER=kilostravel-${envName}"]) {
+        try {
+            timeout(time: 10, unit: 'MINUTES') {
+                retry(3) {
+                    // Logged in so the pull also works if the repository is private.
+                    withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                                      usernameVariable: 'DH_USER',
+                                                      passwordVariable: 'DH_TOKEN')]) {
+                        sh '''
+                            echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
+                            docker pull "$IMAGE_REPO:$IMAGE_TAG"
+                        '''
+                    }
+                }
+            }
+        } finally {
+            sh 'docker logout || true'
+        }
+
+        sh '''
+            docker rm -f "$CONTAINER" 2>/dev/null || true
+            docker run -d --name "$CONTAINER" --restart unless-stopped \
+                -p "$TARGET_PORT:8000" \
+                -e ENVIRONMENT="$TARGET_ENV" -e DEBUG=false \
+                --label org.opencontainers.image.version="$IMAGE_TAG" \
+                "$IMAGE_REPO:$IMAGE_TAG"
+            docker ps --filter "name=^$CONTAINER\$"
+        '''
+
+        sh '''
+            # Wait for the app (at most 60 s)
+            i=0
+            until docker exec "$CONTAINER" curl -fs --max-time 2 http://localhost:8000/health > /dev/null 2>&1; do
+                i=$((i + 1))
+                if [ "$i" -ge 30 ]; then
+                    echo "Smoke test FAILED: $CONTAINER did not answer on /health within 60 s"
+                    docker logs --tail 50 "$CONTAINER" || true
+                    exit 1
+                fi
+                sleep 2
+            done
+
+            # $1 = path, $2 = exact expected body
+            check() {
+                body=$(docker exec "$CONTAINER" curl -fsS --max-time 5 "http://localhost:8000$1") || {
+                    echo "Smoke test FAILED: GET $1 did not answer 200"
+                    return 1
+                }
+                if [ "$body" != "$2" ]; then
+                    echo "Smoke test FAILED: GET $1"
+                    echo "  expected: $2"
+                    echo "  got:      $body"
+                    return 1
+                fi
+                echo "Smoke test OK: GET $1 -> $body"
+            }
+
+            if ! { check /health "{\\"status\\":\\"healthy\\",\\"environment\\":\\"$TARGET_ENV\\"}" &&
+                   check "/api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18" \
+                         '{"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}'; }; then
+                docker logs --tail 50 "$CONTAINER" || true
+                exit 1
+            fi
+            echo "$TARGET_ENV: $IMAGE_REPO:$IMAGE_TAG is up on port $TARGET_PORT"
+        '''
     }
 }
 

@@ -85,7 +85,7 @@ RATE_LIMIT_ENABLED=false pytest -m http
 | Environment | URL | Deployed by | Status |
 |---|---|---|---|
 | Local | http://localhost:8000 | `docker run` / `uvicorn` | done |
-| Staging | http://HOST:8081 | pipeline stage F9, automatic | planned |
+| Staging | http://HOST:8081 | pipeline stage F9, automatic | done |
 | Production | http://HOST:8082 | pipeline stage F10, after manual approval | planned |
 | Jenkins | http://HOST:8080 | [jenkins/README.md](jenkins/README.md) | done |
 | Mailpit | http://HOST:8025 | pipeline e-mails (F11) | done |
@@ -96,7 +96,15 @@ delivered yet; the status changes to "done" when their pull request is merged.
 | Check | Request | Expected answer |
 |---|---|---|
 | Health | `GET /health` | `200`, `"status": "healthy"` |
-| Smoke test | `GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18` | `200`, `{"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}` |
+| Baggage credit | `GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18` | `200`, `{"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}` |
+
+The F9 stage runs both checks after each deployment, inside the container
+(`docker exec ... curl`), and compares the body **exactly**: `/health` must be
+`{"status":"healthy","environment":"staging"}` (or `"production"`), the baggage
+credit must be the JSON above. Any other answer makes the run red and stops it.
+Staging and production run on the agent labelled `deploy` (agent-kais), from
+the image pulled from Docker Hub, as containers `kilostravel-staging` and
+`kilostravel-production`.
 
 ## Docker Hub
 
@@ -120,7 +128,7 @@ Proof: [screenshots/06-dockerhub-tags.png](screenshots/06-dockerhub-tags.png).
 | Archive artifacts + reports, fingerprinted | F6 | Kais | done |
 | Docker image, only if green, tag `version.build` | F7 | Nesrine | done |
 | Push to Docker Hub with credentials | F8 | Nesrine | done |
-| Deploy to staging (8081) + smoke test | F9 | Amine | planned |
+| Deploy to staging (8081) + smoke test | F9 | Amine | done |
 | Production (8082) after approval | F10 | Amine | planned |
 | E-mail on success and failure (Mailpit) | F11 | Nesrine | done |
 | Clean workspace (`cleanWs()`) | F12 | Kais | done |
