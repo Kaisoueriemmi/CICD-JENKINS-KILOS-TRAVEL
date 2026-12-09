@@ -69,6 +69,25 @@ Automatic triggers: `pollSCM('H/5 * * * *')` (about every 5 minutes) and `cron('
 
 Coverage measured locally: **77 %** (threshold 70 %).
 
+## Distributed builds, monitoring and planned bonuses (Sprint 2 and 3)
+
+Added on 10/12. The controller has 0 executors: every build runs on a Jenkins agent
+(`agent-kais`: `linux docker deploy`, `agent-nesrine` and `agent-amine`: `linux docker`),
+see `jenkins/README.md`. CD stages (F9, F10) use the label `deploy` and pull the image
+from Docker Hub, because the build may have run on another agent.
+
+| Item | Owner | Sprint | Depends on | Status |
+|---|---|---|---|---|
+| [CI] Jenkins agents, controller at 0 executors | Kais | 2 | none | PR #21 |
+| [Bonus] Monitoring: Prometheus + Grafana | Kais | 3 | agents | PR #22 |
+| [Bonus] Test matrix Python 3.10 / 3.11 / 3.12 on several agents | Kais | 3 | agents | to do |
+| [Bonus] Alertmanager to Slack / Mailpit | Kais | 3 | monitoring | to do |
+| [Bonus] Secret scan (gitleaks) + dependency audit (pip-audit) | Nesrine | 3 | F2 | to do |
+| [Bonus] Load test k6 on staging, p95 gate before production | Nesrine | 3 | F9 | to do |
+| [Bonus] Blue-green deployment behind nginx | Mohamed Amine | 3 | F10, rollback | to do (lowest priority: drop first if late) |
+
+All due on 18/12. Each one is explained in the report (problem solved) and has a screenshot.
+
 ## Bugs fixed while writing the tests
 
 - `register` crashed: `settings.FRONTEND_URL` did not exist.
