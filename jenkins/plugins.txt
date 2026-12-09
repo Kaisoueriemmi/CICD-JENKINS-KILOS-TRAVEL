@@ -13,3 +13,4 @@ ws-cleanup
 email-ext
 mailer
 timestamper
+prometheus

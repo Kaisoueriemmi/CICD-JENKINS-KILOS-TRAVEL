@@ -59,3 +59,21 @@ The controller has **0 executors**: every build runs on an agent
    `docker compose -f docker-compose.agent.yml up -d --build`.
 4. The node turns online; a build that says "Waiting for next available executor on
    'linux && docker'" has no online agent.
+
+## Monitoring (Prometheus + Grafana)
+
+Why: see the build queue, busy executors and the health of each agent PC before builds
+start waiting (a full disk takes the only agent offline, like the 2:07 incident).
+
+```bash
+cd jenkins
+docker compose -f docker-compose.jenkins.yml -f docker-compose.monitoring.yml up -d --build
+```
+
+- Grafana: http://HOST:3000 (admin / `GRAFANA_ADMIN_PASSWORD`), dashboard *KilosTravel CI*
+- Prometheus: http://HOST:9090 (Status > Targets, Alerts)
+- Jenkins metrics: http://HOST:8080/prometheus (plugin `prometheus`)
+- Each agent PC also starts `node-exporter` (in `docker-compose.agent.yml`, port 9100).
+  Put the Tailscale IP of each agent in `monitoring/targets/node-exporter.yml`.
+- Alerts (`monitoring/alerts.yml`): agent machine down, Jenkins node offline,
+  disk under 15 %, build queue stuck.

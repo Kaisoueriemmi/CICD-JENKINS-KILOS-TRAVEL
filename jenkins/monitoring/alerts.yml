@@ -1,0 +1,23 @@
+groups:
+  - name: ci
+    rules:
+      - alert: AgentMachineDown
+        expr: up{job="agents"} == 0
+        for: 2m
+        annotations:
+          summary: "node-exporter of {{ $labels.agent }} does not answer (PC off or Tailscale down)"
+      - alert: JenkinsNodeOffline
+        expr: jenkins_node_offline_value > 0
+        for: 2m
+        annotations:
+          summary: "A Jenkins node is offline: builds for its label wait in the queue"
+      - alert: AgentDiskAlmostFull
+        expr: node_filesystem_avail_bytes{job="agents",mountpoint="/"} / node_filesystem_size_bytes{job="agents",mountpoint="/"} < 0.15
+        for: 5m
+        annotations:
+          summary: "{{ $labels.agent }} has less than 15 % free disk (the temp-space monitor takes a node offline)"
+      - alert: BuildQueueStuck
+        expr: jenkins_queue_size_value > 3
+        for: 10m
+        annotations:
+          summary: "More than 3 builds have waited for an executor for 10 minutes"

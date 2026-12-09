@@ -1,0 +1,38 @@
+# Prometheus + Grafana, added to the shared Jenkins stack (same compose project, so
+# they reach the "jenkins" service by name):
+#   docker compose -f docker-compose.jenkins.yml -f docker-compose.monitoring.yml up -d --build
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: kilostravel-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./monitoring/targets:/etc/prometheus/targets:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - jenkins
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: kilostravel-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  prometheus_data:
+  grafana_data:
