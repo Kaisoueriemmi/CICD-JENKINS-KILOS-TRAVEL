@@ -3,7 +3,7 @@
 // Jenkins job "kilostravel-pipeline" uses "Pipeline script from SCM": Jenkins
 // reads this file from GitHub (F1).
 //
-// Needs on the Jenkins agent: Docker CLI + access to the Docker daemon, and the
+// Needs on the Jenkins agent (see jenkins/Dockerfile.agent): Docker CLI + access to the Docker daemon, and the
 // plugins Pipeline, Docker Pipeline, JUnit, Workspace Cleanup, Email Extension.
 //
 // Owners (see Trello): Kais = F1-F4, F6, F12, triggers, timeouts/retries,
@@ -11,7 +11,10 @@
 // teammate and are left for them.
 
 pipeline {
-    agent any
+    // Distributed build: the controller has 0 executors, so the run waits for an
+    // agent with BOTH labels. One agent runs the whole CI (build/, .venv/ and the
+    // reports stay in its workspace); the nested docker agents use reuseNode.
+    agent { label 'linux && docker' }
 
     // Bonus: automatic trigger (poll GitHub every ~5 min + nightly build ~2 a.m.)
     triggers {
