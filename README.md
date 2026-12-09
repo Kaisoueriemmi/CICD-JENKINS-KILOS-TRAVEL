@@ -86,7 +86,7 @@ RATE_LIMIT_ENABLED=false pytest -m http
 |---|---|---|---|
 | Local | http://localhost:8000 | `docker run` / `uvicorn` | done |
 | Staging | http://HOST:8081 | pipeline stage F9, automatic | done |
-| Production | http://HOST:8082 | pipeline stage F10, after manual approval | planned |
+| Production | http://HOST:8082 | pipeline stage F10, after manual approval | done |
 | Jenkins | http://HOST:8080 | [jenkins/README.md](jenkins/README.md) | done |
 | Mailpit | http://HOST:8025 | pipeline e-mails (F11) | done |
 
@@ -105,6 +105,13 @@ credit must be the JSON above. Any other answer makes the run red and stops it.
 Staging and production run on the agent labelled `deploy` (agent-kais), from
 the image pulled from Docker Hub, as containers `kilostravel-staging` and
 `kilostravel-production`.
+
+**Production (F10).** Run *Build with Parameters* with `DEPLOY_ENV=production`.
+After staging passes its smoke test, Jenkins asks *Deploy ... to production
+(port 8082)?* (Blue Ocean, or the paused stage in the classic view). Only
+`kais`, `nesrine`, `amine` (or an admin) can answer. *Deploy to production*
+deploys the same tag on 8082 and smoke-tests it; *Abort*, or no answer within
+15 minutes, deploys nothing (run ABORTED, production unchanged).
 
 ## Docker Hub
 
@@ -129,7 +136,7 @@ Proof: [screenshots/06-dockerhub-tags.png](screenshots/06-dockerhub-tags.png).
 | Docker image, only if green, tag `version.build` | F7 | Nesrine | done |
 | Push to Docker Hub with credentials | F8 | Nesrine | done |
 | Deploy to staging (8081) + smoke test | F9 | Amine | done |
-| Production (8082) after approval | F10 | Amine | planned |
+| Production (8082) after approval | F10 | Amine | done |
 | E-mail on success and failure (Mailpit) | F11 | Nesrine | done |
 | Clean workspace (`cleanWs()`) | F12 | Kais | done |
 

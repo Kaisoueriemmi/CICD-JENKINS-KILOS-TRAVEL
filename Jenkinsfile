@@ -305,7 +305,32 @@ pipeline {
             }
         }
 
-        // TODO Amine (F10): Production on port 8082 after input approval
+        // F10 - production on port 8082, only when DEPLOY_ENV = production and a
+        // team member approves. "when" is checked before the approval (beforeInput),
+        // so a staging run is never asked; the approval comes before the "deploy"
+        // agent is taken. Abort, or no answer within 15 minutes: nothing is
+        // deployed, the run ends ABORTED and production keeps its previous version.
+        // Same image and tag as staging, pulled from Docker Hub.
+        stage('Deploy to production') {
+            when {
+                beforeInput true
+                environment name: 'DEPLOY_ENV', value: 'production'
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
+            options {
+                skipDefaultCheckout()
+                timeout(time: 15, unit: 'MINUTES')
+            }
+            input {
+                message "Deploy ${env.IMAGE_REPO}:${env.IMAGE_TAG} to production (port 8082)?"
+                ok 'Deploy to production'
+                submitter 'kais,nesrine,amine'
+            }
+            agent { label 'deploy' }
+            steps {
+                deployAndSmokeTest('production', '8082')
+            }
+        }
     }
 
     post {
