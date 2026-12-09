@@ -49,7 +49,7 @@ The controller has **0 executors**: every build runs on an agent
 
 | Node | Labels | Where |
 |---|---|---|
-| `agent-kais` | `linux docker deploy` | Kais's PC (also hosts staging 8081 / production 8082) |
+| `agent-kais` | `linux docker deploy` | Kais's PC (also hosts staging 8081 / production 8082), **2 executors** |
 | `agent-nesrine`, `agent-amine` | `linux docker` | their own PCs, through Tailscale |
 
 1. Start the controller (`docker-compose.jenkins.yml`): casc.yaml creates the three nodes.
@@ -59,3 +59,9 @@ The controller has **0 executors**: every build runs on an agent
    `docker compose -f docker-compose.agent.yml up -d --build`.
 4. The node turns online; a build that says "Waiting for next available executor on
    'linux && docker'" has no online agent.
+
+Why agent-kais has 2 executors: the whole run holds one executor (top-level
+`agent`), and *Deploy to staging* / *Deploy to production* ask for another one with
+`agent { label 'deploy' }`. If the run itself is on agent-kais (always the case when
+it is the only agent online), a single executor would make the deploy stage wait for
+itself until the 30 min timeout.
