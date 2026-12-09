@@ -422,15 +422,20 @@ def deployAndSmokeTest(String envName, String port) {
                 docker update --restart=no "$CONTAINER"
                 docker rename "$CONTAINER" "$CONTAINER-previous"
             fi
+        '''
+
+        // A failed "docker run" (port taken, daemon error) is rolled back like a
+        // failed smoke test, so production is never left down.
+        def runStatus = sh(returnStatus: true, script: '''
             docker run -d --name "$CONTAINER" --restart unless-stopped \
                 -p "$TARGET_PORT:8000" \
                 -e ENVIRONMENT="$TARGET_ENV" -e DEBUG=false \
                 --label org.opencontainers.image.version="$IMAGE_TAG" \
                 "$IMAGE_REPO:$IMAGE_TAG"
             docker ps --filter "name=^$CONTAINER\$"
-        '''
+        ''')
 
-        def smokeStatus = sh(returnStatus: true, script: '''
+        def smokeStatus = runStatus != 0 ? runStatus : sh(returnStatus: true, script: '''
             # Wait for the app (at most 60 s)
             i=0
             until docker exec "$CONTAINER" curl -fs --max-time 2 http://localhost:8000/health > /dev/null 2>&1; do
@@ -480,7 +485,7 @@ def deployAndSmokeTest(String envName, String port) {
                     echo "Rollback: no previous $CONTAINER container to restore"
                 fi
             '''
-            error("Smoke test failed on ${envName}, previous version restored")
+            error("${runStatus != 0 ? 'docker run' : 'Smoke test'} failed on ${envName}, previous version restored")
         }
         sh 'docker rm -f "$CONTAINER-previous" 2>/dev/null || true'
     }
