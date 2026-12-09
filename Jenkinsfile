@@ -297,7 +297,10 @@ pipeline {
         // have run on another agent, so the local image cannot be assumed.
         // A wrong smoke-test answer makes the run red and stops it.
         stage('Deploy to staging') {
-            when { expression { currentBuild.currentResult == 'SUCCESS' } }
+            when {
+                beforeAgent true
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
             agent { label 'deploy' }
             options { skipDefaultCheckout() }
             steps {
@@ -307,11 +310,11 @@ pipeline {
 
         // F10 - production on port 8082, only when DEPLOY_ENV = production and a
         // team member approves. "when" is checked before the approval (beforeInput),
-        // so a staging run is never asked; the approval comes before the "deploy"
-        // agent is taken. Abort, or no answer within 15 minutes: nothing is
-        // deployed, the run ends ABORTED and production keeps its previous version.
-        // Same image and tag as staging, pulled from Docker Hub.
-        stage('Deploy to production') {
+        // so a staging run is never asked. The approval is its own stage so the
+        // 15 min timeout covers only the wait, not the deployment. Abort, or no
+        // answer within 15 minutes: nothing is deployed, the run ends ABORTED and
+        // production keeps its previous version.
+        stage('Approve production') {
             when {
                 beforeInput true
                 environment name: 'DEPLOY_ENV', value: 'production'
@@ -326,7 +329,22 @@ pipeline {
                 ok 'Deploy to production'
                 submitter 'kais,nesrine,amine'
             }
+            steps {
+                echo "Production deployment approved for ${env.IMAGE_REPO}:${env.IMAGE_TAG}"
+            }
+        }
+
+        // Same image and tag as staging, pulled from Docker Hub, on the "deploy"
+        // agent (taken only after the approval). If the smoke test fails, the
+        // previous production container is started again.
+        stage('Deploy to production') {
+            when {
+                beforeAgent true
+                environment name: 'DEPLOY_ENV', value: 'production'
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
             agent { label 'deploy' }
+            options { skipDefaultCheckout() }
             steps {
                 deployAndSmokeTest('production', '8082')
             }
@@ -393,8 +411,14 @@ def deployAndSmokeTest(String envName, String port) {
             sh 'docker logout || true'
         }
 
+        // Keep the previous container (stopped, renamed) until the smoke test passes.
         sh '''
-            docker rm -f "$CONTAINER" 2>/dev/null || true
+            docker rm -f "$CONTAINER-previous" 2>/dev/null || true
+            if docker inspect "$CONTAINER" > /dev/null 2>&1; then
+                docker stop "$CONTAINER"
+                docker update --restart=no "$CONTAINER"
+                docker rename "$CONTAINER" "$CONTAINER-previous"
+            fi
             docker run -d --name "$CONTAINER" --restart unless-stopped \
                 -p "$TARGET_PORT:8000" \
                 -e ENVIRONMENT="$TARGET_ENV" -e DEBUG=false \
@@ -403,7 +427,7 @@ def deployAndSmokeTest(String envName, String port) {
             docker ps --filter "name=^$CONTAINER\$"
         '''
 
-        sh '''
+        def smokeStatus = sh(returnStatus: true, script: '''
             # Wait for the app (at most 60 s)
             i=0
             until docker exec "$CONTAINER" curl -fs --max-time 2 http://localhost:8000/health > /dev/null 2>&1; do
@@ -438,7 +462,24 @@ def deployAndSmokeTest(String envName, String port) {
                 exit 1
             fi
             echo "$TARGET_ENV: $IMAGE_REPO:$IMAGE_TAG is up on port $TARGET_PORT"
-        '''
+        ''')
+
+        if (smokeStatus != 0) {
+            // Put the previous version back (if there was one), then fail the run.
+            sh '''
+                docker rm -f "$CONTAINER" 2>/dev/null || true
+                if docker inspect "$CONTAINER-previous" > /dev/null 2>&1; then
+                    docker rename "$CONTAINER-previous" "$CONTAINER"
+                    docker update --restart unless-stopped "$CONTAINER"
+                    docker start "$CONTAINER"
+                    echo "Rollback: previous $CONTAINER container started again"
+                else
+                    echo "Rollback: no previous $CONTAINER container to restore"
+                fi
+            '''
+            error("Smoke test failed on ${envName}, previous version restored")
+        }
+        sh 'docker rm -f "$CONTAINER-previous" 2>/dev/null || true'
     }
 }
 

@@ -111,7 +111,9 @@ After staging passes its smoke test, Jenkins asks *Deploy ... to production
 (port 8082)?* (Blue Ocean, or the paused stage in the classic view). Only
 `kais`, `nesrine`, `amine` (or an admin) can answer. *Deploy to production*
 deploys the same tag on 8082 and smoke-tests it; *Abort*, or no answer within
-15 minutes, deploys nothing (run ABORTED, production unchanged).
+15 minutes, deploys nothing (run ABORTED, production unchanged). The 15 minutes
+cover only the wait (stage *Approve production*), not the deployment. If the
+smoke test fails, the previous production container is started again.
 
 ## Docker Hub
 
