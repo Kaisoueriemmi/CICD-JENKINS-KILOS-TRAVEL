@@ -2,7 +2,38 @@
 # (jenkins/.env, never committed).
 jenkins:
   systemMessage: "KilosTravel CI/CD - shared Jenkins (Kais, Nesrine, Amine)"
-  numExecutors: 2
+  # The controller only plans: builds run on agents (Controller Isolation).
+  numExecutors: 0
+  # Permanent inbound agents. Each one connects to Jenkins over WebSocket (port 8080 only),
+  # so a teammate's PC behind NAT can join through Tailscale.
+  nodes:
+    - permanent:
+        name: "agent-kais"
+        labelString: "linux docker deploy"
+        numExecutors: 1
+        remoteFS: "/srv/jenkins-agent"
+        mode: EXCLUSIVE
+        launcher:
+          inbound:
+            webSocket: true
+    - permanent:
+        name: "agent-nesrine"
+        labelString: "linux docker"
+        numExecutors: 1
+        remoteFS: "/srv/jenkins-agent"
+        mode: EXCLUSIVE
+        launcher:
+          inbound:
+            webSocket: true
+    - permanent:
+        name: "agent-amine"
+        labelString: "linux docker"
+        numExecutors: 1
+        remoteFS: "/srv/jenkins-agent"
+        mode: EXCLUSIVE
+        launcher:
+          inbound:
+            webSocket: true
   securityRealm:
     local:
       allowsSignup: false

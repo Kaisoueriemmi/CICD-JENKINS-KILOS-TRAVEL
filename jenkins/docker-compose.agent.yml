@@ -1,0 +1,25 @@
+# One Jenkins agent on THIS machine (each teammate runs it on their own PC).
+#   cp .env.example .env     # set JENKINS_URL, AGENT_NAME, AGENT_SECRET (+ DOCKER_GID)
+#   sudo mkdir -p /srv/jenkins-agent && sudo chown 1000:1000 /srv/jenkins-agent
+#   docker compose -f docker-compose.agent.yml up -d --build
+services:
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    image: kilostravel-agent:local
+    container_name: ${AGENT_NAME:-agent}
+    restart: unless-stopped
+    environment:
+      JENKINS_URL: ${JENKINS_URL}
+      JENKINS_AGENT_NAME: ${AGENT_NAME}
+      JENKINS_SECRET: ${AGENT_SECRET}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /srv/jenkins-agent
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # SAME path inside and outside: "docker { reuseNode true }" mounts the
+      # workspace into sibling containers, and the host daemon resolves host paths.
+      - /srv/jenkins-agent:/srv/jenkins-agent
+    group_add:
+      - "${DOCKER_GID:-0}"

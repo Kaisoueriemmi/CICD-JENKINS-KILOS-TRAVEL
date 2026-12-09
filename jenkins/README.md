@@ -41,3 +41,21 @@ docker run --rm -v jenkins_jenkins_home:/data -v "$PWD":/backup alpine \
 
 `casc.yaml` is re-applied at each start. Edit it, then `up -d --build`.
 Every change goes through a pull request, like the rest of the code.
+
+## Agents (distributed builds)
+
+The controller has **0 executors**: every build runs on an agent
+(`agent { label 'linux && docker' }` in the Jenkinsfile).
+
+| Node | Labels | Where |
+|---|---|---|
+| `agent-kais` | `linux docker deploy` | Kais's PC (also hosts staging 8081 / production 8082) |
+| `agent-nesrine`, `agent-amine` | `linux docker` | their own PCs, through Tailscale |
+
+1. Start the controller (`docker-compose.jenkins.yml`): casc.yaml creates the three nodes.
+2. Get the node secret: Manage Jenkins > Nodes > `agent-xxx` (or Script Console:
+   `jenkins.model.Jenkins.get().getComputer('agent-xxx').getJnlpMac()`).
+3. On the agent PC: fill `.env` (`JENKINS_URL`, `AGENT_NAME`, `AGENT_SECRET`), then
+   `docker compose -f docker-compose.agent.yml up -d --build`.
+4. The node turns online; a build that says "Waiting for next available executor on
+   'linux && docker'" has no online agent.
