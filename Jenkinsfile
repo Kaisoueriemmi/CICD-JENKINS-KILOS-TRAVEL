@@ -26,18 +26,29 @@ pipeline {
         disableConcurrentBuilds()
     }
 
-    // TODO Amine (F5): parameters { choice(name: 'DEPLOY_ENV', ...) + 1 more }
+    // F5 - "Build with Parameters". Automatic runs (pollSCM, cron) use the
+    // defaults, so they never go further than staging.
+    parameters {
+        choice(name: 'DEPLOY_ENV', choices: ['staging', 'production'],
+               description: 'staging: deploy on 8081 only. production: staging first, then 8082 after approval.')
+        string(name: 'APP_VERSION', defaultValue: '1.0', trim: true,
+               description: 'Version in the image tag <APP_VERSION>.<build number>, format major.minor (e.g. 1.0, 1.1).')
+    }
 
     environment {
         PIP_DISABLE_PIP_VERSION_CHECK = '1'
         PIP_NO_CACHE_DIR = '1'
         COVERAGE_MIN = '70'
 
+        // F5 - parameter values. "?:" gives the defaults on the very first run,
+        // before Jenkins has read the parameters block.
+        DEPLOY_ENV  = "${params.DEPLOY_ENV ?: 'staging'}"
+
         // F7 - image name and tag: <version>.<build number>, never "latest".
         // The Docker Hub account is the one in jenkins/.env (DOCKERHUB_USER, also
         // used for the "dockerhub-creds" credential), so the push always goes to
         // the account the token belongs to.
-        APP_VERSION = '1.0'
+        APP_VERSION = "${params.APP_VERSION ?: '1.0'}"
         IMAGE_REPO  = "${env.DOCKERHUB_USER}/kilostravel-backend"
         IMAGE_TAG   = "${APP_VERSION}.${BUILD_NUMBER}"
 
@@ -51,6 +62,13 @@ pipeline {
             steps {
                 checkout scm
                 sh 'git log -1 --oneline'
+                // F5 - refuse a bad version before anything is built
+                script {
+                    if (!(env.APP_VERSION ==~ /[0-9]+\.[0-9]+/)) {
+                        error("APP_VERSION must be major.minor (e.g. 1.0), got '${env.APP_VERSION}'")
+                    }
+                }
+                echo "Parameters: DEPLOY_ENV=${env.DEPLOY_ENV}, APP_VERSION=${env.APP_VERSION} -> image tag ${env.IMAGE_TAG}"
             }
         }
 
@@ -330,6 +348,7 @@ def notifyTeam(String status) {
               <tr><td><b>Job</b></td><td>${env.JOB_NAME}</td></tr>
               <tr><td><b>Result</b></td><td>${status}</td></tr>
               <tr><td><b>Version</b></td><td>${env.IMAGE_TAG}</td></tr>
+              <tr><td><b>Target</b></td><td>${env.DEPLOY_ENV}</td></tr>
               <tr><td><b>Branch</b></td><td>${branch}</td></tr>
               <tr><td><b>Commit</b></td><td>${commit}</td></tr>
             </table>

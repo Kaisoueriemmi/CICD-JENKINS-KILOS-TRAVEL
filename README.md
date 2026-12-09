@@ -116,7 +116,7 @@ Proof: [screenshots/06-dockerhub-tags.png](screenshots/06-dockerhub-tags.png).
 | Build: venv + `pip install`, versioned archive | F2 | Kais | done |
 | Unit tests // HTTP tests (parallel) | F3 | Kais | done |
 | JUnit reports | F4 | Kais | done |
-| Parameters `DEPLOY_ENV` + 1 more | F5 | Amine | planned |
+| Parameters `DEPLOY_ENV` + `APP_VERSION` | F5 | Amine | done |
 | Archive artifacts + reports, fingerprinted | F6 | Kais | done |
 | Docker image, only if green, tag `version.build` | F7 | Nesrine | done |
 | Push to Docker Hub with credentials | F8 | Nesrine | done |
@@ -124,6 +124,19 @@ Proof: [screenshots/06-dockerhub-tags.png](screenshots/06-dockerhub-tags.png).
 | Production (8082) after approval | F10 | Amine | planned |
 | E-mail on success and failure (Mailpit) | F11 | Nesrine | done |
 | Clean workspace (`cleanWs()`) | F12 | Kais | done |
+
+### Parameters (F5)
+
+*Build with Parameters* in Jenkins shows two parameters. Automatic runs
+(pollSCM, nightly cron) use the defaults, so they never deploy to production.
+
+| Parameter | Values | Default | Used for |
+|---|---|---|---|
+| `DEPLOY_ENV` | `staging`, `production` | `staging` | `staging`: deploy on 8081 only. `production`: staging first, then 8082 after approval (F10) |
+| `APP_VERSION` | `major.minor`, e.g. `1.1` | `1.0` | image tag `<APP_VERSION>.<build number>`; any other format stops the run at Checkout |
+
+The first run after the Jenkinsfile change only registers the parameters;
+*Build with Parameters* appears from the next run.
 
 | Bonus | Owner | Status |
 |---|---|---|
