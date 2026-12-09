@@ -69,6 +69,12 @@ credentials:
               password: "${DOCKERHUB_TOKEN}"
 
 unclassified:
+  # Metrics for Prometheus at http://HOST:8080/prometheus (no login: the endpoint
+  # is only reachable inside the compose network and through Tailscale).
+  prometheusConfiguration:
+    path: "prometheus"
+    useAuthenticatedEndpoint: false
+    collectingMetricsPeriodInSeconds: 30
   location:
     url: "${JENKINS_PUBLIC_URL:-http://localhost:8080/}"
     adminAddress: "jenkins@kilostravel.local"

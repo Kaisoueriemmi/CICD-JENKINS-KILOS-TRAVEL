@@ -23,3 +23,16 @@ services:
       - /srv/jenkins-agent:/srv/jenkins-agent
     group_add:
       - "${DOCKER_GID:-0}"
+
+  # Machine metrics (CPU, RAM, disk) scraped by Prometheus on port 9100.
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: ${AGENT_NAME:-agent}-node-exporter
+    restart: unless-stopped
+    pid: host
+    ports:
+      - "9100:9100"
+    volumes:
+      - /:/host:ro,rslave
+    command:
+      - --path.rootfs=/host
