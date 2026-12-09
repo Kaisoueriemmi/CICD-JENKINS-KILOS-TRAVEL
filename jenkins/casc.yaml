@@ -10,7 +10,10 @@ jenkins:
     - permanent:
         name: "agent-kais"
         labelString: "linux docker deploy"
-        numExecutors: 1
+        # 2 executors: the run holds one for the whole pipeline (top-level agent), and
+        # the deploy stages ask for a second one with label "deploy". With 1, a run that
+        # lands on agent-kais would wait forever for itself.
+        numExecutors: 2
         remoteFS: "/srv/jenkins-agent"
         mode: EXCLUSIVE
         launcher:
