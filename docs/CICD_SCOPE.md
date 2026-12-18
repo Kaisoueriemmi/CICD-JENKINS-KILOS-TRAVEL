@@ -78,8 +78,8 @@ from Docker Hub, because the build may have run on another agent.
 
 | Item | Owner | Sprint | Depends on | Status |
 |---|---|---|---|---|
-| [CI] Jenkins agents, controller at 0 executors | Kais | 2 | none | PR #21 |
-| [Bonus] Monitoring: Prometheus + Grafana | Kais | 3 | agents | PR #22 |
+| [CI] Jenkins agents, controller at 0 executors | Kais | 2 | none | merged (PR #21) |
+| [Bonus] Monitoring: Prometheus + Grafana | Kais | 3 | agents | merged (PR #22) |
 | [Bonus] Test matrix Python 3.10 / 3.11 / 3.12 on several agents | Kais | 3 | agents | to do |
 | [Bonus] Alertmanager to Slack / Mailpit | Kais | 3 | monitoring | to do |
 | [Bonus] Secret scan (gitleaks) + dependency audit (pip-audit) | Nesrine | 3 | F2 | to do |
