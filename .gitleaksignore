@@ -1,0 +1,12 @@
+# gitleaks: known false positives, by fingerprint (commit:file:rule:line).
+# Each one is a documentation example, not a real secret. A new finding is
+# NOT covered by this list and makes the pipeline red.
+
+# START_HERE.md: placeholder value "votre_cle_secrete..." in a sample .env
+3e79ec701bec478954b5680b121a3bd70be05ffd:START_HERE.md:generic-api-key:36
+# docs/API.md: sample login response; only the public JWT header
+# ("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" = {"alg":"HS256","typ":"JWT"}) then "..."
+3e79ec701bec478954b5680b121a3bd70be05ffd:docs/API.md:generic-api-key:35
+3e79ec701bec478954b5680b121a3bd70be05ffd:docs/API.md:generic-api-key:36
+# docs/OCR_TESTING_GUIDE.md: curl example with the placeholder "YOUR_TOKEN"
+3e79ec701bec478954b5680b121a3bd70be05ffd:docs/OCR_TESTING_GUIDE.md:curl-auth-header:119
