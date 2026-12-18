@@ -51,6 +51,7 @@ BASE_URL=http://localhost:8000 pytest -m http
 |---|---|---|
 | Checkout | F1 | Jenkins reads the Jenkinsfile from Git ("Pipeline script from SCM") |
 | Build | F2 | venv + `pip install -r backend/requirements.txt`, build archive in `build/dist/` |
+| Secrets and dependencies | bonus | right after the build, in parallel: **gitleaks** (`zricethezav/gitleaks:v8.30.0`) reads the whole Git history, a new secret makes the build **red** (known false positives in `.gitleaksignore`), log `build/gitleaks.log`; **pip-audit** (`2.10.1`) checks the packages installed in `.venv`, a known vulnerability makes the build yellow (so no image), log `build/pip-audit.log` |
 | Code quality | bonus | `flake8` on the backend with the rules in `backend/.flake8` (line length 120); any finding makes the build yellow (so no image), report archived as `build/flake8.log` |
 | Tests: Unit tests // HTTP tests | F3 | two parallel stages; the HTTP stage starts uvicorn and calls it (`ci/run_http_tests.sh`) |
 | HTTP tests vs PostgreSQL | bonus | `ci/docker-compose.ci.yml`: app container + PostgreSQL container + a tests container |
@@ -106,3 +107,31 @@ Follow-up to lower the HIGH count:
 | black 24.1.1 (1 HIGH) | dev tool: moved to `requirements-dev.txt` (black 26.10.1), installed only in the `development` stage, not in the production image |
 | wheel / jaraco.context inside setuptools (2 HIGH) | setuptools 84.2.1 pinned in `requirements.txt` |
 | Debian packages (2 HIGH) | base image pinned to `python:3.11.18-slim-trixie` (latest patch, reproducible builds); a Debian fix arrives with the next patch of that image. Vulnerabilities without any fix are skipped by `--ignore-unfixed` |
+
+## Secret scan and dependency audit (gitleaks + pip-audit, bonus)
+
+Added on 18/12. Problems solved: a token committed by mistake stays in the Git history
+even after the file is fixed, and a Python package with a known vulnerability can reach
+the image. Trivy only sees the finished image, at the end; these two checks run right
+after the build and also look at the Git history.
+
+**gitleaks** (`git` mode, 86 commits). First scan: 4 findings, all examples in the docs,
+not real secrets: a placeholder `votre_cle_secrete...` (`START_HERE.md`), the public JWT
+header `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9` followed by `...` (`docs/API.md`, twice)
+and `Bearer YOUR_TOKEN` (`docs/OCR_TESTING_GUIDE.md`). They are listed by fingerprint
+in `.gitleaksignore`, so any other finding fails the build. Checked with a fake AWS key
+in a throwaway commit: gitleaks exits with code 3 and the stage turns red.
+
+**pip-audit** on the packages of `.venv` (`pip freeze`, so the transitive ones too). First
+scan: 4 advisories.
+
+| Package | Advisory | Decision |
+|---|---|---|
+| python-dotenv 1.0.0 | PYSEC-2026-2270 (symlink followed when rewriting `.env`) | fixed: 1.2.2 |
+| pytest 7.4.4 | PYSEC-2026-1845 (`/tmp/pytest-of-{user}` directories) | fixed: 9.0.3, the 42 tests pass |
+| python-jose 3.5.0 | PYSEC-2026-4298 = GHSA-3qf3-8w2g-rqmx, no fix | accepted: see the Trivy section, HS256 only and `algorithms=[settings.ALGORITHM]` at decode |
+| ecdsa 0.19.2 (via python-jose) | PYSEC-2026-1325, timing attack on ECDSA signing, no fix planned | accepted: the app never signs with ECDSA (HMAC HS256 only) |
+
+The two accepted ones are ignored by id (`PIP_AUDIT_IGNORE` in the Jenkinsfile), so a new
+advisory on the same packages is still reported.
+

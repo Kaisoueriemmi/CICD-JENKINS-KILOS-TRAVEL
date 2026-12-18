@@ -35,15 +35,16 @@ to Docker Hub, with Code quality, the parallel tests, PostgreSQL, Coverage and t
 |---|---|---|---|---|---|
 | 1 | Checkout | F1 | Gets the code, Dockerfile and Jenkinsfile from Git | One source of truth | Kais |
 | 2 | Build | F2 | Creates the virtualenv, installs dependencies, compiles, archives the app | Fails fast on a broken install | Kais |
-| 3 | Code quality | bonus | flake8 on the backend | Style problems and unused code caught early | Nesrine |
-| 4 | Tests: unit // HTTP | F3, F4 | Two test stages in parallel, JUnit reports | Fast feedback, real HTTP checks | Kais |
-| 5 | HTTP tests vs PostgreSQL | bonus | The app and PostgreSQL in containers, HTTP tests against them | Same database type as production | Kais |
-| 6 | Coverage | bonus | Merges coverage, yellow under 70 % | Untested code is visible | Kais |
-| 7 | Docker image | F7 | Builds the image only if everything is green | Never package failing code | Nesrine |
-| 8 | Security scan (Trivy) | bonus | Scans the image, a fixable CRITICAL stops the build | Never publish a known critical hole | Nesrine |
-| 9 | Push to Docker Hub | F8 | Pushes the versioned image with a stored token | Staging and production pull the same image | Nesrine |
-| 10 | Deploy to staging (planned) | F9 | Runs the image on port 8081 + smoke test | `TODO (Amine)` | Amine |
-| 11 | Deploy to production (planned) | F10 | Manual approval, then port 8082 | `TODO (Amine)` | Amine |
+| 3 | Secrets and dependencies | bonus | gitleaks scans the Git history for secrets; pip-audit checks the installed packages for known vulnerabilities | A leaked token or a vulnerable library is caught before anything is packaged | Nesrine |
+| 4 | Code quality | bonus | flake8 on the backend | Style problems and unused code caught early | Nesrine |
+| 5 | Tests: unit // HTTP | F3, F4 | Two test stages in parallel, JUnit reports | Fast feedback, real HTTP checks | Kais |
+| 6 | HTTP tests vs PostgreSQL | bonus | The app and PostgreSQL in containers, HTTP tests against them | Same database type as production | Kais |
+| 7 | Coverage | bonus | Merges coverage, yellow under 70 % | Untested code is visible | Kais |
+| 8 | Docker image | F7 | Builds the image only if everything is green | Never package failing code | Nesrine |
+| 9 | Security scan (Trivy) | bonus | Scans the image, a fixable CRITICAL stops the build | Never publish a known critical hole | Nesrine |
+| 10 | Push to Docker Hub | F8 | Pushes the versioned image with a stored token | Staging and production pull the same image | Nesrine |
+| 11 | Deploy to staging (planned) | F9 | Runs the image on port 8081 + smoke test | `TODO (Amine)` | Amine |
+| 12 | Deploy to production (planned) | F10 | Manual approval, then port 8082 | `TODO (Amine)` | Amine |
 | post | E-mail, archive, clean | F11, F6, F12 | E-mail on every outcome, artifacts with fingerprints, clean workspace | The team knows the result without watching Jenkins | Nesrine, Kais |
 
 ## 3. Stages in detail
@@ -104,6 +105,7 @@ to `post { cleanup }`, which runs last, after the e-mails. Proof: screenshot 11.
 |---|---|---|---|---|
 | Code quality (flake8) | Unused imports and messy code reach `main` unseen | Own stage, rules in `backend/.flake8`; any finding makes the build yellow, so no image | 479 findings with our `backend/.flake8` (539 without exclusions) fixed to 0 before the stage was added; report `build/flake8.log` | Nesrine |
 | Trivy security scan | An image with a known vulnerability could be published | `aquasec/trivy:0.76.2` (pinned) between image and push; a fixable CRITICAL fails the build; HIGH listed and counted, not blocking | Run #11: 0 CRITICAL, 14 HIGH. Run #12: 1 HIGH | Nesrine |
+| Secret scan + dependency audit (gitleaks, pip-audit) | A token committed by mistake stays in the Git history; a vulnerable Python package reaches the image unseen | Stage right after the build, two checks in parallel. gitleaks (`v8.30.0`, pinned) reads the whole history: a new secret makes the build red. pip-audit (`2.10.1`) checks the exact installed packages: a known vulnerability makes the build yellow, so no image | First scan: 4 gitleaks findings, all doc examples (placeholders, public JWT header), listed in `.gitleaksignore`. pip-audit: 4 advisories; python-dotenv 1.0.0 -> 1.2.2 and pytest 7.4.4 -> 9.0.3 fixed (42 tests pass), the 2 with no fix do not apply to our code and are accepted by id | Nesrine |
 | GitHub Actions vs Jenkinsfile | No check on a pull request when the Jenkins host is off | `.github/workflows/ci.yml`: build, then unit and HTTP tests in parallel, on every push and PR | A green or red check on every pull request since #10 was merged; comparison in `docs/GITHUB_ACTIONS_VS_JENKINS.md` | Nesrine |
 | Dockerfile HEALTHCHECK | Docker cannot tell a running but broken container | `HEALTHCHECK` on `/health` every 30 s in the production stage; `docker ps` shows `(healthy)` | `docker ps` shows `(healthy)`; the smoke test of staging and production (`deployAndSmokeTest`, F9/F10) waits for `/health` and checks its answer before the deployment counts as done | Nesrine (check), Amine (smoke test) |
 | App + PostgreSQL in containers | The plain HTTP tests use SQLite, which can hide PostgreSQL-only problems | `ci/docker-compose.ci.yml`: `postgres:15-alpine`, the app image and a test container on one private network; HTTP tests run against them, then `down -v` | Stage `HTTP tests vs PostgreSQL`; report `build/test-results/db.xml` | Kais |

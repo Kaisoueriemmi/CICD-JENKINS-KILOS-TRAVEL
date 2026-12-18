@@ -57,6 +57,15 @@ pipeline {
 
         // Bonus: image scanner, pinned (never "latest")
         TRIVY_IMAGE = 'aquasec/trivy:0.76.2'
+
+        // Bonus: secret scan + dependency audit, pinned versions
+        GITLEAKS_IMAGE    = 'zricethezav/gitleaks:v8.30.0'
+        PIP_AUDIT_VERSION = '2.10.1'
+        // Advisories with no fixed version, accepted after review (reasons in
+        // docs/CICD_SCOPE.md, "Secret scan and dependency audit"):
+        //   PYSEC-2026-4298 python-jose: HS256 only, algorithms restricted at decode
+        //   PYSEC-2026-1325 ecdsa: timing attack on ECDSA signing, never used here
+        PIP_AUDIT_IGNORE  = '--ignore-vuln PYSEC-2026-4298 --ignore-vuln PYSEC-2026-1325'
     }
 
     stages {
@@ -91,6 +100,66 @@ pipeline {
                     tar -czf build/dist/kilostravel-backend-${BUILD_NUMBER}.tar.gz \
                         --exclude=__pycache__ --exclude=tests -C backend app requirements.txt
                 '''
+            }
+        }
+
+        // Bonus (Nesrine): secret scan + dependency audit, right after the build,
+        // before anything is tested, packaged or pushed.
+        stage('Secrets and dependencies') {
+            parallel {
+                // gitleaks reads the WHOLE Git history: a secret stays in the history
+                // even if a later commit removes it, so a new finding makes the build
+                // red. Known false positives (examples in the docs) are listed by
+                // fingerprint in .gitleaksignore. Findings are redacted in the log.
+                stage('Secret scan (gitleaks)') {
+                    steps {
+                        script {
+                            def status = sh(returnStatus: true, script: '''
+                                docker run --rm --user "$(id -u):$(id -g)" \
+                                    -v "$WORKSPACE":/repo -w /repo \
+                                    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory \
+                                    -e GIT_CONFIG_VALUE_0="*" \
+                                    $GITLEAKS_IMAGE git --redact --no-banner -v --exit-code 3 . \
+                                    > build/gitleaks.log 2>&1
+                            ''')
+                            sh 'cat build/gitleaks.log'
+                            if (status == 3) {
+                                error('Secret scan: gitleaks found a secret in the Git history, see build/gitleaks.log')
+                            } else if (status != 0) {
+                                error("Secret scan: gitleaks itself failed (exit code ${status})")
+                            }
+                        }
+                    }
+                }
+                // pip-audit checks the exact packages installed in .venv (pip freeze)
+                // against the PyPI advisory database. A known vulnerability makes the
+                // build yellow, so no image is built; the report is build/pip-audit.log.
+                // pip-audit runs from its own venv, so it never ends up in the app's.
+                stage('Dependency audit (pip-audit)') {
+                    agent {
+                        docker { image 'python:3.11-slim'; reuseNode true; args '-e HOME=/tmp' }
+                    }
+                    steps {
+                        script {
+                            def status = sh(returnStatus: true, script: '''
+                                .venv/bin/pip freeze > build/requirements-frozen.txt
+                                python -m venv /tmp/pip-audit
+                                /tmp/pip-audit/bin/pip install -q pip-audit==$PIP_AUDIT_VERSION
+                                /tmp/pip-audit/bin/pip-audit -r build/requirements-frozen.txt \
+                                    --no-deps --disable-pip --progress-spinner off $PIP_AUDIT_IGNORE \
+                                    > build/pip-audit.log 2>&1
+                            ''')
+                            sh 'cat build/pip-audit.log'
+                            if (status != 0) {
+                                if (readFile('build/pip-audit.log').contains('known vulnerabilit')) {
+                                    unstable('Dependency audit: vulnerable packages, see build/pip-audit.log')
+                                } else {
+                                    error("Dependency audit: pip-audit itself failed (exit code ${status})")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
