@@ -1,0 +1,7 @@
+# Tailscale IP of each agent PC (tailscale ip -4). Prometheus reloads this file by itself.
+- targets: ["100.x.y.1:9100"]
+  labels: { agent: agent-kais }
+- targets: ["100.x.y.2:9100"]
+  labels: { agent: agent-nesrine }
+- targets: ["100.x.y.3:9100"]
+  labels: { agent: agent-amine }

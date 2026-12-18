@@ -23,3 +23,17 @@ services:
       - /srv/jenkins-agent:/srv/jenkins-agent
     group_add:
       - "${DOCKER_GID:-0}"
+
+  # Machine metrics (CPU, RAM, disk) scraped by Prometheus on port 9100.
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: ${AGENT_NAME:-agent}-node-exporter
+    restart: unless-stopped
+    pid: host
+    ports:
+      # Tailnet only: not exposed on the LAN the PC happens to join.
+      - "${TAILSCALE_IP:?set TAILSCALE_IP (this PC's Tailscale IP) in .env}:9100:9100"
+    volumes:
+      - /:/host:ro
+    command:
+      - --path.rootfs=/host
