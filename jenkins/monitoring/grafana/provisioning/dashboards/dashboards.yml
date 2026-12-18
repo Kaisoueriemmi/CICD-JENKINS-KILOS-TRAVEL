@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: ci
+    folder: KilosTravel CI
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

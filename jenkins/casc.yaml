@@ -10,7 +10,10 @@ jenkins:
     - permanent:
         name: "agent-kais"
         labelString: "linux docker deploy"
-        numExecutors: 1
+        # 2 executors: the run holds one for the whole pipeline (top-level agent), and
+        # the deploy stages ask for a second one with label "deploy". With 1, a run that
+        # lands on agent-kais would wait forever for itself.
+        numExecutors: 2
         remoteFS: "/srv/jenkins-agent"
         mode: EXCLUSIVE
         launcher:
@@ -69,6 +72,13 @@ credentials:
               password: "${DOCKERHUB_TOKEN}"
 
 unclassified:
+  # Metrics for Prometheus at http://HOST:8080/prometheus (no login: the endpoint
+  # is not authenticated and "8080:8080" publishes Jenkins on every interface of the host:
+  # restrict it with the host firewall / Tailscale ACL if the LAN is not trusted).
+  prometheusConfiguration:
+    path: "prometheus"
+    useAuthenticatedEndpoint: false
+    collectingMetricsPeriodInSeconds: 30
   location:
     url: "${JENKINS_PUBLIC_URL:-http://localhost:8080/}"
     adminAddress: "jenkins@kilostravel.local"

@@ -29,18 +29,29 @@ pipeline {
         disableConcurrentBuilds()
     }
 
-    // TODO Amine (F5): parameters { choice(name: 'DEPLOY_ENV', ...) + 1 more }
+    // F5 - "Build with Parameters". Automatic runs (pollSCM, cron) use the
+    // defaults, so they never go further than staging.
+    parameters {
+        choice(name: 'DEPLOY_ENV', choices: ['staging', 'production'],
+               description: 'staging: deploy on 8081 only. production: staging first, then 8082 after approval.')
+        string(name: 'APP_VERSION', defaultValue: '1.0', trim: true,
+               description: 'Version in the image tag <APP_VERSION>.<build number>, format major.minor (e.g. 1.0, 1.1).')
+    }
 
     environment {
         PIP_DISABLE_PIP_VERSION_CHECK = '1'
         PIP_NO_CACHE_DIR = '1'
         COVERAGE_MIN = '70'
 
+        // F5 - parameter values. "?:" gives the defaults on the very first run,
+        // before Jenkins has read the parameters block.
+        DEPLOY_ENV  = "${params.DEPLOY_ENV ?: 'staging'}"
+
         // F7 - image name and tag: <version>.<build number>, never "latest".
         // The Docker Hub account is the one in jenkins/.env (DOCKERHUB_USER, also
         // used for the "dockerhub-creds" credential), so the push always goes to
         // the account the token belongs to.
-        APP_VERSION = '1.0'
+        APP_VERSION = "${params.APP_VERSION ?: '1.0'}"
         IMAGE_REPO  = "${env.DOCKERHUB_USER}/kilostravel-backend"
         IMAGE_TAG   = "${APP_VERSION}.${BUILD_NUMBER}"
 
@@ -54,6 +65,13 @@ pipeline {
             steps {
                 checkout scm
                 sh 'git log -1 --oneline'
+                // F5 - refuse a bad version before anything is built
+                script {
+                    if (!(env.APP_VERSION ==~ /[0-9]+\.[0-9]+/)) {
+                        error("APP_VERSION must be major.minor (e.g. 1.0), got '${env.APP_VERSION}'")
+                    }
+                }
+                echo "Parameters: DEPLOY_ENV=${env.DEPLOY_ENV}, APP_VERSION=${env.APP_VERSION} -> image tag ${env.IMAGE_TAG}"
             }
         }
 
@@ -276,11 +294,64 @@ pipeline {
             }
         }
 
-        // TODO Amine (F9): Deploy to staging (port 8081) + smoke test:
-        //   GET /health -> {"status": "healthy", ...}
-        //   GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18
-        //       -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
-        // TODO Amine (F10): Production on port 8082 after input approval
+        // F9 - deploy the pushed image on staging (port 8081) and smoke-test it.
+        // Runs on the "deploy" agent (agent-kais), so staging and production stay
+        // on the same machine. The image is pulled from Docker Hub: the build may
+        // have run on another agent, so the local image cannot be assumed.
+        // A wrong smoke-test answer makes the run red and stops it.
+        stage('Deploy to staging') {
+            when {
+                beforeAgent true
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
+            agent { label 'deploy' }
+            options { skipDefaultCheckout() }
+            steps {
+                deployAndSmokeTest('staging', '8081')
+            }
+        }
+
+        // F10 - production on port 8082, only when DEPLOY_ENV = production and a
+        // team member approves. "when" is checked before the approval (beforeInput),
+        // so a staging run is never asked. The approval is its own stage so the
+        // 15 min timeout covers only the wait, not the deployment. Abort, or no
+        // answer within 15 minutes: nothing is deployed, the run ends ABORTED and
+        // production keeps its previous version.
+        stage('Approve production') {
+            when {
+                beforeInput true
+                environment name: 'DEPLOY_ENV', value: 'production'
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
+            options {
+                skipDefaultCheckout()
+                timeout(time: 15, unit: 'MINUTES')
+            }
+            input {
+                message "Deploy ${env.IMAGE_REPO}:${env.IMAGE_TAG} to production (port 8082)?"
+                ok 'Deploy to production'
+                submitter 'kais,nesrine,amine'
+            }
+            steps {
+                echo "Production deployment approved for ${env.IMAGE_REPO}:${env.IMAGE_TAG}"
+            }
+        }
+
+        // Same image and tag as staging, pulled from Docker Hub, on the "deploy"
+        // agent (taken only after the approval). If the smoke test fails, the
+        // previous production container is started again.
+        stage('Deploy to production') {
+            when {
+                beforeAgent true
+                environment name: 'DEPLOY_ENV', value: 'production'
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
+            agent { label 'deploy' }
+            options { skipDefaultCheckout() }
+            steps {
+                deployAndSmokeTest('production', '8082')
+            }
+        }
     }
 
     post {
@@ -318,6 +389,108 @@ def markTestResult(String name, int status) {
     }
 }
 
+// F9 / F10 - pull IMAGE_REPO:IMAGE_TAG from Docker Hub, (re)start the container
+// "kilostravel-<envName>" on <port>, then smoke-test it. The smoke test runs
+// curl inside the container (docker exec): the agent itself is a container, so
+// the host port is not reachable from it as localhost. Each answer must be
+// EXACTLY the expected JSON, otherwise the stage fails.
+def deployAndSmokeTest(String envName, String port) {
+    withEnv(["TARGET_ENV=${envName}", "TARGET_PORT=${port}", "CONTAINER=kilostravel-${envName}"]) {
+        try {
+            timeout(time: 10, unit: 'MINUTES') {
+                retry(3) {
+                    // Logged in so the pull also works if the repository is private.
+                    withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                                      usernameVariable: 'DH_USER',
+                                                      passwordVariable: 'DH_TOKEN')]) {
+                        sh '''
+                            echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
+                            docker pull "$IMAGE_REPO:$IMAGE_TAG"
+                        '''
+                    }
+                }
+            }
+        } finally {
+            sh 'docker logout || true'
+        }
+
+        // Keep the previous container (stopped, renamed) until the smoke test passes.
+        sh '''
+            docker rm -f "$CONTAINER-previous" 2>/dev/null || true
+            if docker inspect "$CONTAINER" > /dev/null 2>&1; then
+                docker stop "$CONTAINER"
+                docker update --restart=no "$CONTAINER"
+                docker rename "$CONTAINER" "$CONTAINER-previous"
+            fi
+        '''
+
+        // A failed "docker run" (port taken, daemon error) is rolled back like a
+        // failed smoke test, so production is never left down.
+        def runStatus = sh(returnStatus: true, script: '''
+            docker run -d --name "$CONTAINER" --restart unless-stopped \
+                -p "$TARGET_PORT:8000" \
+                -e ENVIRONMENT="$TARGET_ENV" -e DEBUG=false \
+                --label org.opencontainers.image.version="$IMAGE_TAG" \
+                "$IMAGE_REPO:$IMAGE_TAG"
+            docker ps --filter "name=^$CONTAINER\$"
+        ''')
+
+        def smokeStatus = runStatus != 0 ? runStatus : sh(returnStatus: true, script: '''
+            # Wait for the app (at most 60 s)
+            i=0
+            until docker exec "$CONTAINER" curl -fs --max-time 2 http://localhost:8000/health > /dev/null 2>&1; do
+                i=$((i + 1))
+                if [ "$i" -ge 30 ]; then
+                    echo "Smoke test FAILED: $CONTAINER did not answer on /health within 60 s"
+                    docker logs --tail 50 "$CONTAINER" || true
+                    exit 1
+                fi
+                sleep 2
+            done
+
+            # $1 = path, $2 = exact expected body
+            check() {
+                body=$(docker exec "$CONTAINER" curl -fsS --max-time 5 "http://localhost:8000$1") || {
+                    echo "Smoke test FAILED: GET $1 did not answer 200"
+                    return 1
+                }
+                if [ "$body" != "$2" ]; then
+                    echo "Smoke test FAILED: GET $1"
+                    echo "  expected: $2"
+                    echo "  got:      $body"
+                    return 1
+                fi
+                echo "Smoke test OK: GET $1 -> $body"
+            }
+
+            if ! { check /health "{\\"status\\":\\"healthy\\",\\"environment\\":\\"$TARGET_ENV\\"}" &&
+                   check "/api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18" \
+                         '{"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}'; }; then
+                docker logs --tail 50 "$CONTAINER" || true
+                exit 1
+            fi
+            echo "$TARGET_ENV: $IMAGE_REPO:$IMAGE_TAG is up on port $TARGET_PORT"
+        ''')
+
+        if (smokeStatus != 0) {
+            // Put the previous version back (if there was one), then fail the run.
+            sh '''
+                docker rm -f "$CONTAINER" 2>/dev/null || true
+                if docker inspect "$CONTAINER-previous" > /dev/null 2>&1; then
+                    docker rename "$CONTAINER-previous" "$CONTAINER"
+                    docker update --restart unless-stopped "$CONTAINER"
+                    docker start "$CONTAINER"
+                    echo "Rollback: previous $CONTAINER container started again"
+                else
+                    echo "Rollback: no previous $CONTAINER container to restore"
+                fi
+            '''
+            error("${runStatus != 0 ? 'docker run' : 'Smoke test'} failed on ${envName}, previous version restored")
+        }
+        sh 'docker rm -f "$CONTAINER-previous" 2>/dev/null || true'
+    }
+}
+
 // F11 - HTML e-mail to the team. Mailpit (SMTP set up in jenkins/casc.yaml)
 // catches every address, so nothing leaves the CI network.
 def notifyTeam(String status) {
@@ -333,6 +506,7 @@ def notifyTeam(String status) {
               <tr><td><b>Job</b></td><td>${env.JOB_NAME}</td></tr>
               <tr><td><b>Result</b></td><td>${status}</td></tr>
               <tr><td><b>Version</b></td><td>${env.IMAGE_TAG}</td></tr>
+              <tr><td><b>Target</b></td><td>${env.DEPLOY_ENV}</td></tr>
               <tr><td><b>Branch</b></td><td>${branch}</td></tr>
               <tr><td><b>Commit</b></td><td>${commit}</td></tr>
             </table>
