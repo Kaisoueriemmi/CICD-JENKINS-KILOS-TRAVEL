@@ -81,5 +81,9 @@ docker compose -f docker-compose.jenkins.yml -f docker-compose.monitoring.yml up
 - Jenkins metrics: http://HOST:8080/prometheus (plugin `prometheus`)
 - Each agent PC also starts `node-exporter` (in `docker-compose.agent.yml`, port 9100).
   Put the Tailscale IP of each agent in `monitoring/targets/node-exporter.yml`.
+  Set `TAILSCALE_IP` (this PC's Tailscale IP) in the agent `.env`: port 9100 is bound to it,
+  so the machine metrics stay inside the tailnet. On Docker Desktop (Windows/Mac) node-exporter
+  measures the Docker VM, not the PC itself (the disk panel is still meaningful).
+  There is no Alertmanager: alerts show up in Prometheus (Alerts) and Grafana only.
 - Alerts (`monitoring/alerts.yml`): agent machine down, Jenkins node offline,
   disk under 15 %, build queue stuck.

@@ -73,7 +73,8 @@ credentials:
 
 unclassified:
   # Metrics for Prometheus at http://HOST:8080/prometheus (no login: the endpoint
-  # is only reachable inside the compose network and through Tailscale).
+  # is not authenticated and "8080:8080" publishes Jenkins on every interface of the host:
+  # restrict it with the host firewall / Tailscale ACL if the LAN is not trusted).
   prometheusConfiguration:
     path: "prometheus"
     useAuthenticatedEndpoint: false
