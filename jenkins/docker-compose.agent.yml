@@ -16,6 +16,9 @@ services:
       JENKINS_SECRET: ${AGENT_SECRET}
       JENKINS_WEB_SOCKET: "true"
       JENKINS_AGENT_WORKDIR: /srv/jenkins-agent
+      # The Jenkinsfile builds the image name from env.DOCKERHUB_USER, and the
+      # build now runs on the agent, not on the controller.
+      DOCKERHUB_USER: ${DOCKERHUB_USER:?set DOCKERHUB_USER in .env}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # SAME path inside and outside: "docker { reuseNode true }" mounts the

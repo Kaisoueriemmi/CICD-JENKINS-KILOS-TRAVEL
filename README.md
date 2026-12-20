@@ -175,7 +175,7 @@ The first run after the Jenkinsfile change only registers the parameters;
 |---|---|---|
 | Kais Oueriemmi | [@Kaisoueriemmi](https://github.com/Kaisoueriemmi) | F1–F4, F6, F12, shared Jenkins, app scope + tests |
 | Nesrine Bousrih | [@NesrineBousrih](https://github.com/NesrineBousrih) | F7, F8, F11, Dockerfile, report |
-| Mohamed Amine Bougueddima | [@mohamedamine596](https://github.com/mohamedamine596) | Git workflow, README (done); F5, F9, F10, demo (planned) |
+| Mohamed Amine Bougueddima | [@mohamedamine596](https://github.com/mohamedamine596) | Git workflow, README, F5, F9, F10 (done); demo (planned) |
 
 Each member commits in the app, the tests or the Jenkinsfile through their own
 features (see the Status columns above for what is merged today).
