@@ -512,6 +512,10 @@ def isDeployBranch() {
 // (SLACK_WEBHOOK_URL in jenkins/.env). Not configured = skipped. A Slack
 // problem never changes the build result.
 def notifySlack(String status) {
+    // Multibranch builds (branches, pull requests) never post: no channel noise.
+    if (!isDeployBranch()) {
+        return
+    }
     try {
         def icon = [SUCCESS: ':white_check_mark:', UNSTABLE: ':warning:',
                     FAILURE: ':x:', ABORTED: ':no_entry:'][status] ?: ''

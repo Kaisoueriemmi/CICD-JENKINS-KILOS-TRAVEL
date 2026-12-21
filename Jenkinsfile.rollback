@@ -66,9 +66,40 @@ pipeline {
     }
 
     post {
-        success { echo "${params.TARGET_ENV} now runs ${env.IMAGE_REPO}:${env.IMAGE_TAG}" }
-        failure { echo "Rollback failed: the previous ${params.TARGET_ENV} container was restored if there was one" }
+        success {
+            echo "${params.TARGET_ENV} now runs ${env.IMAGE_REPO}:${env.IMAGE_TAG}"
+            notifySlack('SUCCESS')
+        }
+        failure {
+            echo "Rollback failed: the previous ${params.TARGET_ENV} container was restored if there was one"
+            notifySlack('FAILURE')
+        }
+        aborted { notifySlack('ABORTED') }
         cleanup { cleanWs() }
+    }
+}
+
+// Same webhook and rules as notifySlack in Jenkinsfile: no webhook = skipped,
+// a Slack problem never changes the result of the rollback.
+def notifySlack(String status) {
+    try {
+        def icon = [SUCCESS: ':white_check_mark:', FAILURE: ':x:', ABORTED: ':no_entry:'][status] ?: ''
+        def text = "${icon} [KilosTravel] ROLLBACK ${status} - ${params.TARGET_ENV} -> ${params.ROLLBACK_TAG} (${env.JOB_NAME} #${env.BUILD_NUMBER}) ${env.BUILD_URL}"
+        text = text.replace('\\', '').replace('"', "'")
+        withCredentials([string(credentialsId: 'slack-webhook', variable: 'SLACK_URL')]) {
+            withEnv(["SLACK_TEXT=${text}"]) {
+                sh '''
+                    case "$SLACK_URL" in
+                        https://*) ;;
+                        *) echo "Slack: no webhook configured, skipped"; exit 0 ;;
+                    esac
+                    curl -fsS --max-time 10 -X POST -H 'Content-type: application/json' \
+                         --data "{\\"text\\":\\"$SLACK_TEXT\\"}" "$SLACK_URL" > /dev/null
+                '''
+            }
+        }
+    } catch (err) {
+        echo "Slack notification failed (ignored): ${err.message}"
     }
 }
 
@@ -136,9 +167,9 @@ def rollbackDeploy(String envName, String port) {
                 echo "Smoke test OK: GET $1 -> $body"
             }
 
-            if ! { check /health "{\\"status\\":\\"healthy\\",\\"environment\\":\\"$TARGET_ENV\\"}" &&
-                   check "/api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18" \
-                         '{"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}'; }; then
+            # Only /health here: an older tag may predate the baggage endpoint,
+            # and the rollback must still be able to go back to it.
+            if ! check /health "{\\"status\\":\\"healthy\\",\\"environment\\":\\"$TARGET_ENV\\"}"; then
                 docker logs --tail 50 "$CONTAINER" || true
                 exit 1
             fi
