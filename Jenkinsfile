@@ -268,7 +268,10 @@ pipeline {
         }
 
         stage('Push to Docker Hub') {
-            when { expression { currentBuild.currentResult == 'SUCCESS' } }
+            when {
+                expression { currentBuild.currentResult == 'SUCCESS' }
+                expression { isDeployBranch() }
+            }
             steps {
                 // Bonus (Kais): the push is retried 3 times and cannot hang.
                 timeout(time: 10, unit: 'MINUTES') {
@@ -303,6 +306,7 @@ pipeline {
             when {
                 beforeAgent true
                 expression { currentBuild.currentResult == 'SUCCESS' }
+                expression { isDeployBranch() }
             }
             agent { label 'deploy' }
             options { skipDefaultCheckout() }
@@ -322,6 +326,7 @@ pipeline {
                 beforeInput true
                 environment name: 'DEPLOY_ENV', value: 'production'
                 expression { currentBuild.currentResult == 'SUCCESS' }
+                expression { isDeployBranch() }
             }
             options {
                 skipDefaultCheckout()
@@ -345,6 +350,7 @@ pipeline {
                 beforeAgent true
                 environment name: 'DEPLOY_ENV', value: 'production'
                 expression { currentBuild.currentResult == 'SUCCESS' }
+                expression { isDeployBranch() }
             }
             agent { label 'deploy' }
             options { skipDefaultCheckout() }
@@ -366,10 +372,10 @@ pipeline {
         }
 
         // F11 - e-mail the team through Mailpit, version in the subject
-        success  { notifyTeam('SUCCESS') }
-        unstable { notifyTeam('UNSTABLE') }
-        failure  { notifyTeam('FAILURE') }
-        aborted  { notifyTeam('ABORTED') }
+        success  { notifyTeam('SUCCESS');  notifySlack('SUCCESS') }
+        unstable { notifyTeam('UNSTABLE'); notifySlack('UNSTABLE') }
+        failure  { notifyTeam('FAILURE');  notifySlack('FAILURE') }
+        aborted  { notifyTeam('ABORTED');  notifySlack('ABORTED') }
 
         // F12 - empty workspace after every run (also on failure / abort).
         // "cleanup" runs after every other post condition, so after the e-mails.
@@ -488,6 +494,39 @@ def deployAndSmokeTest(String envName, String port) {
             error("${runStatus != 0 ? 'docker run' : 'Smoke test'} failed on ${envName}, previous version restored")
         }
         sh 'docker rm -f "$CONTAINER-previous" 2>/dev/null || true'
+    }
+}
+
+// Multibranch + pull requests: branches and PR builds (BRANCH_NAME = "PR-<n>")
+// run build, tests and scans only. Push and deploy happen on main. The classic
+// single-branch job has no BRANCH_NAME, so it keeps deploying as before.
+def isDeployBranch() {
+    return env.BRANCH_NAME == null || env.BRANCH_NAME == 'main'
+}
+
+// Slack notification. The webhook is the "slack-webhook" secret credential
+// (SLACK_WEBHOOK_URL in jenkins/.env). Not configured = skipped. A Slack
+// problem never changes the build result.
+def notifySlack(String status) {
+    try {
+        def icon = [SUCCESS: ':white_check_mark:', UNSTABLE: ':warning:',
+                    FAILURE: ':x:', ABORTED: ':no_entry:'][status] ?: ''
+        def text = "${icon} [KilosTravel] ${status} - ${env.IMAGE_TAG} -> ${env.DEPLOY_ENV} (${env.JOB_NAME} #${env.BUILD_NUMBER}) ${env.BUILD_URL}"
+        text = text.replace('\\', '').replace('"', "'")
+        withCredentials([string(credentialsId: 'slack-webhook', variable: 'SLACK_URL')]) {
+            withEnv(["SLACK_TEXT=${text}"]) {
+                sh '''
+                    case "$SLACK_URL" in
+                        https://*) ;;
+                        *) echo "Slack: no webhook configured, skipped"; exit 0 ;;
+                    esac
+                    curl -fsS --max-time 10 -X POST -H 'Content-type: application/json' \
+                         --data "{\\"text\\":\\"$SLACK_TEXT\\"}" "$SLACK_URL" > /dev/null
+                '''
+            }
+        }
+    } catch (err) {
+        echo "Slack notification failed (ignored): ${err.message}"
     }
 }
 

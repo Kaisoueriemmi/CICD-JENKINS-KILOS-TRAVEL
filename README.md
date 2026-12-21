@@ -165,9 +165,25 @@ The first run after the Jenkinsfile change only registers the parameters;
 | flake8 code quality stage | Nesrine | done |
 | Trivy scan, CRITICAL stops the pipeline | Nesrine | done |
 | GitHub Actions workflow vs Jenkinsfile | Nesrine | done |
-| Rollback job to redeploy an older tag | Amine | planned |
-| Multibranch pipeline + pull request builds | Amine | planned |
-| Slack notification | Amine | planned |
+| Rollback job to redeploy an older tag | Amine | in review |
+| Multibranch pipeline + pull request builds | Amine | in review |
+| Slack notification | Amine | in review |
+
+### Rollback, multibranch and Slack
+
+- **Rollback.** Jenkins job `kilostravel-rollback` (`Jenkinsfile.rollback`).
+  *Build with Parameters*: `TARGET_ENV` (`production` or `staging`) and
+  `ROLLBACK_TAG` (an existing tag such as `1.0.12`, see Docker Hub). Production
+  asks for the same approval as F10. It uses the same smoke test and restores the
+  running container if the old tag fails.
+- **Multibranch.** Job `kilostravel-multibranch` scans GitHub every 5 minutes and
+  builds every branch and pull request. Only `main` pushes to Docker Hub and
+  deploys; other branches stop after build, tests and scans. The older
+  `kilostravel-pipeline` job still works and still deploys. Pick one of the two
+  for `main` to avoid two builds per commit.
+- **Slack.** Set `SLACK_WEBHOOK_URL` in `jenkins/.env` (Slack incoming webhook).
+  Each run posts its result next to the e-mail. Empty value: skipped. A Slack
+  error never fails the build.
 
 ## Team and work split
 
@@ -175,7 +191,7 @@ The first run after the Jenkinsfile change only registers the parameters;
 |---|---|---|
 | Kais Oueriemmi | [@Kaisoueriemmi](https://github.com/Kaisoueriemmi) | F1–F4, F6, F12, shared Jenkins, app scope + tests |
 | Nesrine Bousrih | [@NesrineBousrih](https://github.com/NesrineBousrih) | F7, F8, F11, Dockerfile, report |
-| Mohamed Amine Bougueddima | [@mohamedamine596](https://github.com/mohamedamine596) | Git workflow, README, F5, F9, F10 (done); demo (planned) |
+| Mohamed Amine Bougueddima | [@mohamedamine596](https://github.com/mohamedamine596) | Git workflow, README, F5, F9, F10 (done); rollback, multibranch, Slack (in review); demo script: [docs/DEMO.md](docs/DEMO.md) |
 
 Each member commits in the app, the tests or the Jenkinsfile through their own
 features (see the Status columns above for what is merged today).

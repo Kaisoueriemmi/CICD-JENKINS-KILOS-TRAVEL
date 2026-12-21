@@ -18,6 +18,13 @@ cp .env.example .env      # fill in passwords and tokens
 docker compose -f docker-compose.jenkins.yml up -d --build
 ```
 
+Variables read by `casc.yaml` and the compose files: `KAIS_PASSWORD`,
+`NESRINE_PASSWORD`, `AMINE_PASSWORD`, `GITHUB_USER`, `GITHUB_TOKEN`,
+`DOCKERHUB_USER` (also required on every agent), `DOCKERHUB_TOKEN`,
+`SLACK_WEBHOOK_URL` (optional, empty = no Slack), `JENKINS_PUBLIC_URL`,
+`DOCKER_GID`; on an agent PC also `JENKINS_URL`, `AGENT_NAME`, `AGENT_SECRET`.
+Add any that your `.env.example` lacks.
+
 - Jenkins: http://HOST:8080 (one login per member)
 - Mailpit: http://HOST:8025
 - Team access: Tailscale to the host PC, or a small VPS

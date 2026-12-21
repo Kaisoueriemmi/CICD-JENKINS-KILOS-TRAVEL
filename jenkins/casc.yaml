@@ -70,6 +70,13 @@ credentials:
               description: "Docker Hub access token"
               username: "${DOCKERHUB_USER}"
               password: "${DOCKERHUB_TOKEN}"
+          # Slack incoming webhook. Leave SLACK_WEBHOOK_URL empty in .env to
+          # turn the notification off (the pipeline then skips it).
+          - string:
+              scope: GLOBAL
+              id: "slack-webhook"
+              description: "Slack incoming webhook URL"
+              secret: "${SLACK_WEBHOOK_URL:-not-configured}"
 
 unclassified:
   location:
@@ -84,6 +91,11 @@ unclassified:
       smtpPort: "1025"
     defaultSuffix: "@kilostravel.local"
 
+# Jobs (no // comments inside the script: the folded block joins lines).
+#   kilostravel-pipeline   main pipeline, Jenkinsfile on main
+#   kilostravel-rollback   redeploy an older image tag (Jenkinsfile.rollback)
+#   kilostravel-multibranch  every branch and pull request (tests and scans;
+#                          only main pushes and deploys), scanned every 5 min
 jobs:
   - script: >
       pipelineJob('kilostravel-pipeline') {
@@ -101,6 +113,58 @@ jobs:
             }
             scriptPath('Jenkinsfile')
             lightweight(false)
+          }
+        }
+      }
+
+      pipelineJob('kilostravel-rollback') {
+        description('Redeploy an older image tag from Docker Hub on staging or production')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('https://github.com/Kaisoueriemmi/CICD-JENKINS-KILOS-TRAVEL.git')
+                  credentials('github-creds')
+                }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile.rollback')
+            lightweight(false)
+          }
+        }
+      }
+
+      multibranchPipelineJob('kilostravel-multibranch') {
+        description('Branches and pull requests of the KilosTravel repository')
+        branchSources {
+          branchSource {
+            source {
+              github {
+                id('kilostravel-github')
+                repoOwner('Kaisoueriemmi')
+                repository('CICD-JENKINS-KILOS-TRAVEL')
+                repositoryUrl('https://github.com/Kaisoueriemmi/CICD-JENKINS-KILOS-TRAVEL')
+                configuredByUrl(true)
+                credentialsId('github-creds')
+              }
+            }
+          }
+        }
+        factory {
+          workflowBranchProjectFactory {
+            scriptPath('Jenkinsfile')
+          }
+        }
+        orphanedItemStrategy {
+          discardOldItems {
+            numToKeep(10)
+          }
+        }
+        triggers {
+          periodicFolderTrigger {
+            interval('5m')
           }
         }
       }
