@@ -17,9 +17,11 @@ pipeline {
     agent { label 'linux && docker' }
 
     // Bonus: automatic trigger (poll GitHub every ~5 min + nightly build ~2 a.m.)
+    // Multibranch builds start from the folder scan, so only the classic job
+    // (no BRANCH_NAME) polls and runs the nightly build.
     triggers {
-        pollSCM('H/5 * * * *')
-        cron('H 2 * * *')
+        pollSCM(env.BRANCH_NAME == null ? 'H/5 * * * *' : '')
+        cron(env.BRANCH_NAME == null ? 'H 2 * * *' : '')
     }
 
     // Bonus: timeouts. A stuck build stops after 30 minutes.
@@ -498,10 +500,12 @@ def deployAndSmokeTest(String envName, String port) {
 }
 
 // Multibranch + pull requests: branches and PR builds (BRANCH_NAME = "PR-<n>")
-// run build, tests and scans only. Push and deploy happen on main. The classic
-// single-branch job has no BRANCH_NAME, so it keeps deploying as before.
+// (and "main") run build, tests and scans only. Only the classic single-branch
+// job "kilostravel-pipeline" has no BRANCH_NAME: it alone pushes and deploys.
+// Both jobs number their builds on their own, so letting both deploy would give
+// two different images the same tag.
 def isDeployBranch() {
-    return env.BRANCH_NAME == null || env.BRANCH_NAME == 'main'
+    return env.BRANCH_NAME == null
 }
 
 // Slack notification. The webhook is the "slack-webhook" secret credential

@@ -177,10 +177,9 @@ The first run after the Jenkinsfile change only registers the parameters;
   asks for the same approval as F10. It uses the same smoke test and restores the
   running container if the old tag fails.
 - **Multibranch.** Job `kilostravel-multibranch` scans GitHub every 5 minutes and
-  builds every branch and pull request. Only `main` pushes to Docker Hub and
-  deploys; other branches stop after build, tests and scans. The older
-  `kilostravel-pipeline` job still works and still deploys. Pick one of the two
-  for `main` to avoid two builds per commit.
+  builds `main` and every pull request (`PR-<n>`), up to the tests and scans.
+  It never pushes or deploys. Only `kilostravel-pipeline` pushes to Docker Hub
+  and deploys, so image tags stay unique (each job counts its own builds).
 - **Slack.** Set `SLACK_WEBHOOK_URL` in `jenkins/.env` (Slack incoming webhook).
   Each run posts its result next to the e-mail. Empty value: skipped. A Slack
   error never fails the build.

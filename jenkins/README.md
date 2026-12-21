@@ -25,6 +25,11 @@ Variables read by `casc.yaml` and the compose files: `KAIS_PASSWORD`,
 `DOCKER_GID`; on an agent PC also `JENKINS_URL`, `AGENT_NAME`, `AGENT_SECRET`.
 Add any that your `.env.example` lacks.
 
+`GITHUB_TOKEN` (fine-grained) needs read access to *Contents*, *Metadata* and
+*Pull requests*: the multibranch job lists branches and pull requests through
+the GitHub API. It builds only `main` and `PR-<n>` (see `headRegexFilter` in
+`casc.yaml`), so the first scan does not start a build for every old branch.
+
 - Jenkins: http://HOST:8080 (one login per member)
 - Mailpit: http://HOST:8025
 - Team access: Tailscale to the host PC, or a small VPS

@@ -95,7 +95,7 @@ unclassified:
 #   kilostravel-pipeline   main pipeline, Jenkinsfile on main
 #   kilostravel-rollback   redeploy an older image tag (Jenkinsfile.rollback)
 #   kilostravel-multibranch  every branch and pull request (tests and scans;
-#                          only main pushes and deploys), scanned every 5 min
+#                          never pushes or deploys), scanned every 5 min
 jobs:
   - script: >
       pipelineJob('kilostravel-pipeline') {
@@ -148,6 +148,17 @@ jobs:
                 repositoryUrl('https://github.com/Kaisoueriemmi/CICD-JENKINS-KILOS-TRAVEL')
                 configuredByUrl(true)
                 credentialsId('github-creds')
+                traits {
+                  gitHubBranchDiscovery {
+                    strategyId(1)
+                  }
+                  gitHubPullRequestDiscovery {
+                    strategyId(1)
+                  }
+                  headRegexFilter {
+                    regex('main|PR-[0-9]+')
+                  }
+                }
               }
             }
           }
