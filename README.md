@@ -201,5 +201,6 @@ The tests, the Dockerfiles, the Jenkinsfile, `.github/workflows/`, `ci/` and
 - [jenkins/README.md](jenkins/README.md): start, check and back up the shared Jenkins
 - [screenshots/README.md](screenshots/README.md): proof of each pipeline result
 - [docs/GITHUB_ACTIONS_VS_JENKINS.md](docs/GITHUB_ACTIONS_VS_JENKINS.md): the GitHub Actions workflow compared with the Jenkinsfile
+- [docs/KUBERNETES_RECOMMENDATIONS.md](docs/KUBERNETES_RECOMMENDATIONS.md): proposed Kubernetes bonus (deploy target, rollback, steps)
 - [docs/API.md](docs/API.md): API reference
 - [START_HERE.md](START_HERE.md): original app guide (frontend + backend)
