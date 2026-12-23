@@ -5,6 +5,7 @@ pipeline-stage-view
 blueocean
 git
 github
+github-branch-source
 credentials
 credentials-binding
 docker-workflow
