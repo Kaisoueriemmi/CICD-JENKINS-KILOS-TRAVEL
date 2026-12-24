@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kilostravel
+  labels:
+    app: kilostravel
+spec:
+  replicas: 1 # SQLite: one pod only (each pod would have its own database)
+  selector:
+    matchLabels:
+      app: kilostravel
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0 # a bad tag never removes the working pod
+  template:
+    metadata:
+      labels:
+        app: kilostravel
+    spec:
+      automountServiceAccountToken: false # the app never calls the Kubernetes API
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: backend
+          # Placeholder: the pipeline sets the real tag (kustomize edit set image)
+          image: kilostravel-backend:0.0.0
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: kilostravel-config
+          env:
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: kilostravel-secret # created outside Git, see k8s/README.md
+                  key: SECRET_KEY
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+            failureThreshold: 2
