@@ -165,9 +165,11 @@ The first run after the Jenkinsfile change only registers the parameters;
 | flake8 code quality stage | Nesrine | done |
 | Trivy scan, CRITICAL stops the pipeline | Nesrine | done |
 | GitHub Actions workflow vs Jenkinsfile | Nesrine | done |
-| Rollback job to redeploy an older tag | Amine | in review |
-| Multibranch pipeline + pull request builds | Amine | in review |
-| Slack notification | Amine | in review |
+| Rollback job to redeploy an older tag | Amine | done (PR #31) |
+| Multibranch pipeline + pull request builds | Amine | done (PR #31) |
+| Slack notification | Amine | done (PR #31) |
+| Secret scan (gitleaks) + dependency audit (pip-audit) | Nesrine | done (PR #29) |
+| Kubernetes: Kustomize overlays, manifest validation, `DEPLOY_TARGET=k8s` with `rollout undo` ([k8s/README.md](k8s/README.md)) | Kais | done (PR #34, #35); not yet run on a live cluster |
 
 ### Rollback, multibranch and Slack
 
@@ -188,9 +190,9 @@ The first run after the Jenkinsfile change only registers the parameters;
 
 | Member | GitHub | CI/CD work |
 |---|---|---|
-| Kais Oueriemmi | [@Kaisoueriemmi](https://github.com/Kaisoueriemmi) | F1–F4, F6, F12, shared Jenkins, app scope + tests |
+| Kais Oueriemmi | [@Kaisoueriemmi](https://github.com/Kaisoueriemmi) | F1–F4, F6, F12, shared Jenkins, app scope + tests, Kubernetes bonus |
 | Nesrine Bousrih | [@NesrineBousrih](https://github.com/NesrineBousrih) | F7, F8, F11, Dockerfile, report |
-| Mohamed Amine Bougueddima | [@mohamedamine596](https://github.com/mohamedamine596) | Git workflow, README, F5, F9, F10 (done); rollback, multibranch, Slack (in review); demo script: [docs/DEMO.md](docs/DEMO.md) |
+| Mohamed Amine Bougueddima | [@mohamedamine596](https://github.com/mohamedamine596) | Git workflow, README, F5, F9, F10 (done); rollback, multibranch, Slack (done); demo script: [docs/DEMO.md](docs/DEMO.md) |
 
 Each member commits in the app, the tests or the Jenkinsfile through their own
 features (see the Status columns above for what is merged today).
@@ -216,6 +218,6 @@ The tests, the Dockerfiles, the Jenkinsfile, `.github/workflows/`, `ci/` and
 - [jenkins/README.md](jenkins/README.md): start, check and back up the shared Jenkins
 - [screenshots/README.md](screenshots/README.md): proof of each pipeline result
 - [docs/GITHUB_ACTIONS_VS_JENKINS.md](docs/GITHUB_ACTIONS_VS_JENKINS.md): the GitHub Actions workflow compared with the Jenkinsfile
-- [docs/KUBERNETES_RECOMMENDATIONS.md](docs/KUBERNETES_RECOMMENDATIONS.md): proposed Kubernetes bonus (deploy target, rollback, steps)
+- [docs/KUBERNETES_RECOMMENDATIONS.md](docs/KUBERNETES_RECOMMENDATIONS.md): Kubernetes bonus: reasoning and steps (how to run it: [k8s/README.md](k8s/README.md))
 - [docs/API.md](docs/API.md): API reference
 - [START_HERE.md](START_HERE.md): original app guide (frontend + backend)
