@@ -4,9 +4,8 @@ namespace: kilostravel-production
 resources:
   - namespace.yaml
   - ../../base
-patches:
-  - target: { kind: ConfigMap, name: kilostravel-config }
-    patch: |-
-      - op: replace
-        path: /data/ENVIRONMENT
-        value: production
+configMapGenerator:
+  - name: kilostravel-config
+    behavior: merge
+    literals:
+      - ENVIRONMENT=production

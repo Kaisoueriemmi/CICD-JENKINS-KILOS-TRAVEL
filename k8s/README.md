@@ -4,7 +4,7 @@ Second deploy target for the same image. The graded path stays Docker
 (see `docs/KUBERNETES_RECOMMENDATIONS.md` for the reasoning).
 
 ```
-base/                  Deployment, Service, ConfigMap
+base/                  Deployment, Service, ConfigMap (configMapGenerator, hash suffix)
 overlays/staging/      namespace kilostravel-staging
 overlays/production/   namespace kilostravel-production
 ```

@@ -3,4 +3,12 @@ kind: Kustomization
 resources:
   - deployment.yaml
   - service.yaml
-  - configmap.yaml
+# Generated with a hash suffix (kilostravel-config-<hash>), and the Deployment's
+# configMapRef is rewritten to match: a config change rolls the pod, and
+# "kubectl rollout undo" brings back the previous config with the previous pod.
+configMapGenerator:
+  - name: kilostravel-config
+    literals:
+      - ENVIRONMENT=staging
+      - DEBUG=false
+      - WEB_CONCURRENCY=1 # create_all() races with more than one worker
