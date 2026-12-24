@@ -38,6 +38,10 @@ pipeline {
                description: 'staging: deploy on 8081 only. production: staging first, then 8082 after approval.')
         string(name: 'APP_VERSION', defaultValue: '1.0', trim: true,
                description: 'Version in the image tag <APP_VERSION>.<build number>, format major.minor (e.g. 1.0, 1.1).')
+        // Bonus (Kubernetes): docker = containers on 8081/8082 (graded path, default).
+        // k8s = same image applied with kubectl in namespaces kilostravel-<env>.
+        choice(name: 'DEPLOY_TARGET', choices: ['docker', 'k8s'],
+               description: 'docker (default): docker run on 8081/8082. k8s: kubectl apply -k k8s/overlays/<env> (needs the "kubeconfig" credential, see k8s/README.md).')
     }
 
     environment {
@@ -48,6 +52,7 @@ pipeline {
         // F5 - parameter values. "?:" gives the defaults on the very first run,
         // before Jenkins has read the parameters block.
         DEPLOY_ENV  = "${params.DEPLOY_ENV ?: 'staging'}"
+        DEPLOY_TARGET = "${params.DEPLOY_TARGET ?: 'docker'}"
 
         // F7 - image name and tag: <version>.<build number>, never "latest".
         // The Docker Hub account is the one in jenkins/.env (DOCKERHUB_USER, also
@@ -56,6 +61,10 @@ pipeline {
         APP_VERSION = "${params.APP_VERSION ?: '1.0'}"
         IMAGE_REPO  = "${env.DOCKERHUB_USER}/kilostravel-backend"
         IMAGE_TAG   = "${APP_VERSION}.${BUILD_NUMBER}"
+
+        // Bonus (Kubernetes): manifest tools, pinned
+        KUSTOMIZE_IMAGE   = 'registry.k8s.io/kustomize/kustomize:v5.4.3'
+        KUBECONFORM_IMAGE = 'ghcr.io/yannh/kubeconform:v0.6.7'
 
         // Bonus: image scanner, pinned (never "latest")
         TRIVY_IMAGE = 'aquasec/trivy:0.76.2'
@@ -83,6 +92,22 @@ pipeline {
                     }
                 }
                 echo "Parameters: DEPLOY_ENV=${env.DEPLOY_ENV}, APP_VERSION=${env.APP_VERSION} -> image tag ${env.IMAGE_TAG}"
+            }
+        }
+
+        // Bonus (Kubernetes): render both overlays with kustomize and validate them
+        // with kubeconform (strict: unknown or misspelled fields fail). No cluster
+        // needed, so it also runs on pull requests. Output: build/k8s-<env>.yaml.
+        stage('Validate manifests') {
+            steps {
+                sh '''
+                    mkdir -p build
+                    for env in staging production; do
+                        docker run --rm --user "$(id -u):$(id -g)" -v "$WORKSPACE":/repo \
+                            $KUSTOMIZE_IMAGE build /repo/k8s/overlays/$env > build/k8s-$env.yaml
+                        docker run --rm -i $KUBECONFORM_IMAGE -strict -summary - < build/k8s-$env.yaml
+                    done
+                '''
             }
         }
 
@@ -378,11 +403,29 @@ pipeline {
                 beforeAgent true
                 expression { currentBuild.currentResult == 'SUCCESS' }
                 expression { isDeployBranch() }
+                environment name: 'DEPLOY_TARGET', value: 'docker'
             }
             agent { label 'deploy' }
             options { skipDefaultCheckout() }
             steps {
                 deployAndSmokeTest('staging', '8081')
+            }
+        }
+
+        // Bonus (Kubernetes): same image, applied with kubectl. Needs the
+        // "kubeconfig" file credential and kubectl on the agent (jenkins/Dockerfile.agent).
+        stage('Deploy to staging (Kubernetes)') {
+            when {
+                beforeAgent true
+                expression { currentBuild.currentResult == 'SUCCESS' }
+                expression { isDeployBranch() }
+                environment name: 'DEPLOY_TARGET', value: 'k8s'
+            }
+            agent { label 'deploy' }
+            options { skipDefaultCheckout() }
+            steps {
+                checkout scm
+                deployToKubernetes('staging')
             }
         }
 
@@ -420,6 +463,7 @@ pipeline {
             when {
                 beforeAgent true
                 environment name: 'DEPLOY_ENV', value: 'production'
+                environment name: 'DEPLOY_TARGET', value: 'docker'
                 expression { currentBuild.currentResult == 'SUCCESS' }
                 expression { isDeployBranch() }
             }
@@ -427,6 +471,22 @@ pipeline {
             options { skipDefaultCheckout() }
             steps {
                 deployAndSmokeTest('production', '8082')
+            }
+        }
+
+        stage('Deploy to production (Kubernetes)') {
+            when {
+                beforeAgent true
+                environment name: 'DEPLOY_ENV', value: 'production'
+                environment name: 'DEPLOY_TARGET', value: 'k8s'
+                expression { currentBuild.currentResult == 'SUCCESS' }
+                expression { isDeployBranch() }
+            }
+            agent { label 'deploy' }
+            options { skipDefaultCheckout() }
+            steps {
+                checkout scm
+                deployToKubernetes('production')
             }
         }
     }
@@ -565,6 +625,68 @@ def deployAndSmokeTest(String envName, String port) {
             error("${runStatus != 0 ? 'docker run' : 'Smoke test'} failed on ${envName}, previous version restored")
         }
         sh 'docker rm -f "$CONTAINER-previous" 2>/dev/null || true'
+    }
+}
+
+// Bonus (Kubernetes) - apply k8s/overlays/<envName> with the image just pushed,
+// wait for the rollout, smoke-test through kubectl port-forward (same two
+// checks as F9), and on failure undo the rollout (the old pod keeps serving
+// meanwhile: maxUnavailable is 0). The kubeconfig is the "kubeconfig" file
+// credential; SECRET_KEY comes from the "kilostravel-secret-key" secret text
+// credential and is stored as the Kubernetes Secret, never written in Git.
+def deployToKubernetes(String envName) {
+    withEnv(["TARGET_ENV=${envName}", "NS=kilostravel-${envName}"]) {
+        withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG'),
+                         string(credentialsId: 'kilostravel-secret-key', variable: 'APP_SECRET_KEY')]) {
+            // Copy of the overlay in build/, with the image tag added: the files in Git never change.
+            sh '''
+                rm -rf build/k8s && mkdir -p build/k8s && cp -r k8s/. build/k8s/
+                printf '\\nimages:\\n  - name: kilostravel-backend\\n    newName: %s\\n    newTag: "%s"\\n' \
+                    "$IMAGE_REPO" "$IMAGE_TAG" >> build/k8s/overlays/$TARGET_ENV/kustomization.yaml
+                kubectl apply -f build/k8s/overlays/$TARGET_ENV/namespace.yaml
+                kubectl -n "$NS" create secret generic kilostravel-secret \
+                    --from-literal=SECRET_KEY="$APP_SECRET_KEY" --dry-run=client -o yaml \
+                    | kubectl apply -f -
+            '''
+            def applyStatus = sh(returnStatus: true, script: '''
+                kubectl apply -k build/k8s/overlays/$TARGET_ENV
+                kubectl -n "$NS" rollout status deployment/kilostravel --timeout=120s
+            ''')
+            def smokeStatus = applyStatus != 0 ? applyStatus : sh(returnStatus: true, script: '''
+                port=$((18000 + $(echo "$NS" | cksum | cut -d' ' -f1) % 1000))
+                kubectl -n "$NS" port-forward svc/kilostravel $port:8000 > build/port-forward.log 2>&1 &
+                pf=$!
+                trap 'kill $pf 2>/dev/null' EXIT
+                i=0
+                until curl -fs --max-time 2 http://localhost:$port/health > /dev/null 2>&1; do
+                    i=$((i + 1))
+                    [ "$i" -ge 30 ] && { echo "Smoke test FAILED: no answer on /health within 60 s"; exit 1; }
+                    sleep 2
+                done
+                check() {
+                    body=$(curl -fsS --max-time 5 "http://localhost:$port$1") || { echo "Smoke test FAILED: GET $1"; return 1; }
+                    if [ "$body" != "$2" ]; then
+                        echo "Smoke test FAILED: GET $1"; echo "  expected: $2"; echo "  got:      $body"; return 1
+                    fi
+                    echo "Smoke test OK: GET $1 -> $body"
+                }
+                check /health "{\\"status\\":\\"healthy\\",\\"environment\\":\\"$TARGET_ENV\\"}" &&
+                check "/api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18" \
+                      '{"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}'
+            ''')
+            if (smokeStatus != 0) {
+                sh '''
+                    kubectl -n "$NS" describe deployment/kilostravel | tail -25 || true
+                    kubectl -n "$NS" logs deployment/kilostravel --tail=50 || true
+                    if kubectl -n "$NS" rollout undo deployment/kilostravel; then
+                        kubectl -n "$NS" rollout status deployment/kilostravel --timeout=120s || true
+                        echo "Rollback: kubectl rollout undo done"
+                    fi
+                '''
+                error("Kubernetes deploy or smoke test failed on ${envName}, rollout undone")
+            }
+            echo "${envName}: ${env.IMAGE_REPO}:${env.IMAGE_TAG} is up in namespace ${env.NS}"
+        }
     }
 }
 
