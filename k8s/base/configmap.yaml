@@ -1,8 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: kilostravel-config
-data:
-  ENVIRONMENT: staging
-  DEBUG: "false"
-  WEB_CONCURRENCY: "1" # create_all() races with more than one worker

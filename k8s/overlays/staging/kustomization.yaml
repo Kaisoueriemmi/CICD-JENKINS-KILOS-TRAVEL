@@ -4,9 +4,8 @@ namespace: kilostravel-staging
 resources:
   - namespace.yaml
   - ../../base
-patches:
-  - target: { kind: ConfigMap, name: kilostravel-config }
-    patch: |-
-      - op: replace
-        path: /data/ENVIRONMENT
-        value: staging
+configMapGenerator:
+  - name: kilostravel-config
+    behavior: merge
+    literals:
+      - ENVIRONMENT=staging
