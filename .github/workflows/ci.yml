@@ -105,3 +105,19 @@ jobs:
           name: http-test-report
           path: build/test-results/http.xml
           if-no-files-found: warn
+
+  # Jenkins "Validate manifests" stage: kustomize renders both overlays and
+  # kubeconform checks them against the Kubernetes schemas (strict).
+  k8s-manifests:
+    name: Validate Kubernetes manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render and validate staging and production
+        run: |
+          for env in staging production; do
+            docker run --rm -v "$PWD":/repo registry.k8s.io/kustomize/kustomize:v5.4.3 \
+              build /repo/k8s/overlays/$env > "$env.yaml"
+            docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary - < "$env.yaml"
+          done
