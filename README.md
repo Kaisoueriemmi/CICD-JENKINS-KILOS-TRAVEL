@@ -169,7 +169,7 @@ The first run after the Jenkinsfile change only registers the parameters;
 | Multibranch pipeline + pull request builds | Amine | done (PR #31) |
 | Slack notification | Amine | done (PR #31) |
 | Secret scan (gitleaks) + dependency audit (pip-audit) | Nesrine | done (PR #29) |
-| Kubernetes: Kustomize overlays, manifest validation, `DEPLOY_TARGET=k8s` with `rollout undo` ([k8s/README.md](k8s/README.md)) | Kais | done (PR #34, #35); not yet run on a live cluster |
+| Kubernetes: Kustomize overlays, manifest validation, `DEPLOY_TARGET=k8s` with `rollout undo` ([k8s/README.md](k8s/README.md)) | Kais | done (PR #34, #35); commands run by hand on a local kind cluster (PR #41), not yet from Jenkins |
 
 ### Rollback, multibranch and Slack
 
