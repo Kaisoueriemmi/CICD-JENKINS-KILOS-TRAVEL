@@ -1,6 +1,5 @@
 # One Jenkins agent on THIS machine (each teammate runs it on their own PC).
 #   cp .env.example .env     # set JENKINS_URL, AGENT_NAME, AGENT_SECRET (+ DOCKER_GID)
-#   sudo mkdir -p /srv/jenkins-agent && sudo chown 1000:1000 /srv/jenkins-agent
 #   docker compose -f docker-compose.agent.yml up -d --build
 services:
   agent:
@@ -10,6 +9,16 @@ services:
     image: kilostravel-agent:local
     container_name: ${AGENT_NAME:-agent}
     restart: unless-stopped
+    # Docker creates a missing /srv/jenkins-agent as root (Docker Desktop loses it
+    # at each VM restart), so fix the owner at each start, then drop to "jenkins".
+    user: root
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        chown 1000:1000 /srv/jenkins-agent &&
+        HOME=/home/jenkins USER=jenkins exec setpriv --reuid=1000 --regid=1000 --keep-groups
+        /usr/local/bin/jenkins-agent
     environment:
       JENKINS_URL: ${JENKINS_URL}
       JENKINS_AGENT_NAME: ${AGENT_NAME}
