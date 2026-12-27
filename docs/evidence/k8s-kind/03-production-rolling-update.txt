@@ -1,0 +1,23 @@
+### deploy kilostravel-backend:1.0.2 to kilostravel-production
+namespace/kilostravel-production unchanged
+secret/kilostravel-secret configured
+namespace/kilostravel-production unchanged
+configmap/kilostravel-config unchanged
+service/kilostravel unchanged
+deployment.apps/kilostravel configured
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+deployment "kilostravel" successfully rolled out
+Smoke test OK: GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK: GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+NAME                          READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                      SELECTOR
+deployment.apps/kilostravel   1/1     1            1           13s   backend      kilostravel-backend:1.0.2   app=kilostravel
+
+NAME                                     DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                      SELECTOR
+replicaset.apps/kilostravel-56b79cb987   1         1         1       6s    backend      kilostravel-backend:1.0.2   app=kilostravel,pod-template-hash=56b79cb987
+replicaset.apps/kilostravel-794cd8598d   0         0         0       13s   backend      kilostravel-backend:1.0.1   app=kilostravel,pod-template-hash=794cd8598d
+
+NAME                               READY   STATUS        RESTARTS   AGE   IP           NODE                        NOMINATED NODE   READINESS GATES
+pod/kilostravel-56b79cb987-52vgp   1/1     Running       0          6s    10.244.0.7   kt-evidence-control-plane   <none>           <none>
+pod/kilostravel-794cd8598d-rgg9w   1/1     Terminating   0          13s   10.244.0.6   kt-evidence-control-plane   <none>           <none>
+### result: exit 0

@@ -1,0 +1,98 @@
+### deploy kilostravel-backend:1.0.3 to kilostravel-production
+namespace/kilostravel-production unchanged
+secret/kilostravel-secret configured
+namespace/kilostravel-production unchanged
+configmap/kilostravel-config unchanged
+service/kilostravel unchanged
+deployment.apps/kilostravel configured
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+deployment "kilostravel" successfully rolled out
+Smoke test OK: GET /health -> {"status":"healthy","environment":"production"}
+Smoke test FAILED: GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18
+  expected: {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+  got:      {"flight_type":"international","unused_kg":0.0,"credit_kg":0.0}
+### FAILED (status 1): running the pipeline rollback block
+    Environment Variables from:
+      kilostravel-config  ConfigMap  Optional: false
+    Environment:
+      SECRET_KEY:  <set to the key 'SECRET_KEY' in secret 'kilostravel-secret'>  Optional: false
+    Mounts:        <none>
+  Volumes:         <none>
+  Node-Selectors:  <none>
+  Tolerations:     <none>
+Conditions:
+  Type           Status  Reason
+  ----           ------  ------
+  Available      True    MinimumReplicasAvailable
+  Progressing    True    NewReplicaSetAvailable
+OldReplicaSets:  kilostravel-794cd8598d (0/0 replicas created), kilostravel-56b79cb987 (0/0 replicas created), kilostravel-66765d99c9 (0/0 replicas created)
+NewReplicaSet:   kilostravel-54fd974dfd (1/1 replicas created)
+Events:
+  Type    Reason             Age    From                   Message
+  ----    ------             ----   ----                   -------
+  Normal  ScalingReplicaSet  2m29s  deployment-controller  Scaled up replica set kilostravel-794cd8598d from 0 to 1
+  Normal  ScalingReplicaSet  2m22s  deployment-controller  Scaled up replica set kilostravel-56b79cb987 from 0 to 1
+  Normal  ScalingReplicaSet  2m16s  deployment-controller  Scaled down replica set kilostravel-794cd8598d from 1 to 0
+  Normal  ScalingReplicaSet  2m8s   deployment-controller  Scaled up replica set kilostravel-66765d99c9 from 0 to 1
+  Normal  ScalingReplicaSet  8s     deployment-controller  Scaled down replica set kilostravel-66765d99c9 from 1 to 0
+  Normal  ScalingReplicaSet  7s     deployment-controller  Scaled up replica set kilostravel-54fd974dfd from 0 to 1
+  Normal  ScalingReplicaSet  1s     deployment-controller  Scaled down replica set kilostravel-56b79cb987 from 1 to 0
+Found 2 pods, using pod/kilostravel-56b79cb987-52vgp
+INFO:     Started server process [1]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     10.244.0.1:59382 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:59390 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45348 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45358 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45370 - "GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45384 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:49004 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:41950 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59484 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:41962 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:40304 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50798 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:43076 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:59138 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34078 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:59144 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:48206 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46076 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:39940 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:58830 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38296 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:58834 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:44280 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57124 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:53082 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:58472 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42646 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:58488 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:41970 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36888 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:46618 - "GET /health HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1]
+deployment.apps/kilostravel rolled back
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+deployment "kilostravel" successfully rolled out
+Rollback: kubectl rollout undo done
+NAME                          READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                      SELECTOR
+deployment.apps/kilostravel   1/1     1            1           2m35s   backend      kilostravel-backend:1.0.2   app=kilostravel
+
+NAME                                     DESIRED   CURRENT   READY   AGE     CONTAINERS   IMAGES                       SELECTOR
+replicaset.apps/kilostravel-54fd974dfd   0         0         0       13s     backend      kilostravel-backend:1.0.3    app=kilostravel,pod-template-hash=54fd974dfd
+replicaset.apps/kilostravel-56b79cb987   1         1         1       2m28s   backend      kilostravel-backend:1.0.2    app=kilostravel,pod-template-hash=56b79cb987
+replicaset.apps/kilostravel-66765d99c9   0         0         0       2m14s   backend      kilostravel-backend:1.0.99   app=kilostravel,pod-template-hash=66765d99c9
+replicaset.apps/kilostravel-794cd8598d   0         0         0       2m35s   backend      kilostravel-backend:1.0.1    app=kilostravel,pod-template-hash=794cd8598d
+
+NAME                               READY   STATUS        RESTARTS   AGE   IP            NODE                        NOMINATED NODE   READINESS GATES
+pod/kilostravel-54fd974dfd-wd2sz   1/1     Terminating   0          13s   10.244.0.9    kt-evidence-control-plane   <none>           <none>
+pod/kilostravel-56b79cb987-wj69h   1/1     Running       0          6s    10.244.0.10   kt-evidence-control-plane   <none>           <none>
+### result: exit 1
