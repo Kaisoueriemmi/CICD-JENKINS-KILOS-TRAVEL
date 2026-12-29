@@ -1,0 +1,16 @@
+$ kubectl rollout history
+deployment.apps/kilostravel 
+REVISION  CHANGE-CAUSE
+1         <none>
+3         <none>
+5         <none>
+6         <none>
+
+$ kubectl rollout undo (manual)
+deployment.apps/kilostravel rolled back
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+deployment "kilostravel" successfully rolled out
+NAME          READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                      SELECTOR
+kilostravel   1/1     1            1           2m41s   backend      kilostravel-backend:1.0.3   app=kilostravel

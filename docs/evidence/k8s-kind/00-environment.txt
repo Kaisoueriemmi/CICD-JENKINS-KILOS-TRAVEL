@@ -1,0 +1,15 @@
+$ kind version; kubectl version; kubectl get nodes
+kind v0.33.0 go1.26.7 windows/amd64
+Client Version: v1.30.2
+Kustomize Version: v5.0.4-0.20230601165947-6ce0bf390ce3
+Server Version: v1.37.0
+WARNING: version difference between client (1.30) and server (1.37) exceeds the supported minor version skew of +/-1
+NAME                        STATUS   ROLES           AGE   VERSION
+kt-evidence-control-plane   Ready    control-plane   58s   v1.37.0
+git: 0ed024b (origin/main)
+REPOSITORY            TAG       IMAGE ID       CREATED          SIZE
+kilostravel-backend   1.0.3     8a786b7c37a8   24 seconds ago   995MB
+kilostravel-backend   1.0.1     816fa3f906a2   2 days ago       995MB
+kilostravel-backend   1.0.2     816fa3f906a2   2 days ago       995MB
+kilostravel-backend   kind-v1   816fa3f906a2   2 days ago       995MB
+kilostravel-backend   ci-19     a115cbdb2dc4   2 weeks ago      982MB

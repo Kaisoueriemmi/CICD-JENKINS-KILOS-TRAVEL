@@ -1,0 +1,20 @@
+### deploy kilostravel-backend:1.0.1 to kilostravel-production
+namespace/kilostravel-production created
+secret/kilostravel-secret created
+namespace/kilostravel-production unchanged
+configmap/kilostravel-config created
+service/kilostravel created
+deployment.apps/kilostravel created
+Waiting for deployment "kilostravel" rollout to finish: 0 of 1 updated replicas are available...
+deployment "kilostravel" successfully rolled out
+Smoke test OK: GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK: GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+NAME                          READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                      SELECTOR
+deployment.apps/kilostravel   1/1     1            1           6s    backend      kilostravel-backend:1.0.1   app=kilostravel
+
+NAME                                     DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                      SELECTOR
+replicaset.apps/kilostravel-794cd8598d   1         1         1       6s    backend      kilostravel-backend:1.0.1   app=kilostravel,pod-template-hash=794cd8598d
+
+NAME                               READY   STATUS    RESTARTS   AGE   IP           NODE                        NOMINATED NODE   READINESS GATES
+pod/kilostravel-794cd8598d-rgg9w   1/1     Running   0          6s    10.244.0.6   kt-evidence-control-plane   <none>           <none>
+### result: exit 0

@@ -1,0 +1,85 @@
+### deploy kilostravel-backend:1.0.99 to kilostravel-production
+namespace/kilostravel-production unchanged
+secret/kilostravel-secret configured
+namespace/kilostravel-production unchanged
+configmap/kilostravel-config unchanged
+service/kilostravel unchanged
+deployment.apps/kilostravel configured
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+error: timed out waiting for the condition
+### FAILED (status 1): running the pipeline rollback block
+    Liveness:   http-get http://:8000/health delay=0s timeout=1s period=30s #success=1 #failure=3
+    Readiness:  http-get http://:8000/health delay=0s timeout=1s period=10s #success=1 #failure=2
+    Startup:    http-get http://:8000/health delay=0s timeout=1s period=5s #success=1 #failure=30
+    Environment Variables from:
+      kilostravel-config  ConfigMap  Optional: false
+    Environment:
+      SECRET_KEY:  <set to the key 'SECRET_KEY' in secret 'kilostravel-secret'>  Optional: false
+    Mounts:        <none>
+  Volumes:         <none>
+  Node-Selectors:  <none>
+  Tolerations:     <none>
+Conditions:
+  Type           Status  Reason
+  ----           ------  ------
+  Available      True    MinimumReplicasAvailable
+  Progressing    True    ReplicaSetUpdated
+OldReplicaSets:  kilostravel-794cd8598d (0/0 replicas created), kilostravel-56b79cb987 (1/1 replicas created)
+NewReplicaSet:   kilostravel-66765d99c9 (1/1 replicas created)
+Events:
+  Type    Reason             Age    From                   Message
+  ----    ------             ----   ----                   -------
+  Normal  ScalingReplicaSet  2m21s  deployment-controller  Scaled up replica set kilostravel-794cd8598d from 0 to 1
+  Normal  ScalingReplicaSet  2m14s  deployment-controller  Scaled up replica set kilostravel-56b79cb987 from 0 to 1
+  Normal  ScalingReplicaSet  2m8s   deployment-controller  Scaled down replica set kilostravel-794cd8598d from 1 to 0
+  Normal  ScalingReplicaSet  2m     deployment-controller  Scaled up replica set kilostravel-66765d99c9 from 0 to 1
+Found 2 pods, using pod/kilostravel-56b79cb987-52vgp
+INFO:     Started server process [1]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     10.244.0.1:59382 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:59390 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45348 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45358 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45370 - "GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45384 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:49004 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:41950 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59484 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:41962 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:40304 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50798 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:43076 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:59138 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34078 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:59144 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:48206 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46076 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:39940 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:58830 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38296 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:58834 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:44280 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57124 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:53082 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:58472 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42646 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:58488 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:41970 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36888 - "GET /health HTTP/1.1" 200 OK
+deployment.apps/kilostravel rolled back
+deployment "kilostravel" successfully rolled out
+Rollback: kubectl rollout undo done
+NAME                          READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                      SELECTOR
+deployment.apps/kilostravel   1/1     1            1           2m21s   backend      kilostravel-backend:1.0.2   app=kilostravel
+
+NAME                                     DESIRED   CURRENT   READY   AGE     CONTAINERS   IMAGES                       SELECTOR
+replicaset.apps/kilostravel-56b79cb987   1         1         1       2m14s   backend      kilostravel-backend:1.0.2    app=kilostravel,pod-template-hash=56b79cb987
+replicaset.apps/kilostravel-66765d99c9   0         0         0       2m      backend      kilostravel-backend:1.0.99   app=kilostravel,pod-template-hash=66765d99c9
+replicaset.apps/kilostravel-794cd8598d   0         0         0       2m21s   backend      kilostravel-backend:1.0.1    app=kilostravel,pod-template-hash=794cd8598d
+
+NAME                               READY   STATUS        RESTARTS   AGE     IP           NODE                        NOMINATED NODE   READINESS GATES
+pod/kilostravel-56b79cb987-52vgp   1/1     Running       0          2m14s   10.244.0.7   kt-evidence-control-plane   <none>           <none>
+pod/kilostravel-66765d99c9-tccct   0/1     Terminating   0          2m      10.244.0.8   kt-evidence-control-plane   <none>           <none>
+### result: exit 1
