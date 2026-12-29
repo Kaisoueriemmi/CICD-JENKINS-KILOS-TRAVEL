@@ -150,7 +150,8 @@ scan: 4 advisories.
 | pytest 7.4.4 | PYSEC-2026-1845 (`/tmp/pytest-of-{user}` directories) | fixed: 9.0.3, the 42 tests pass |
 | python-jose 3.5.0 | PYSEC-2026-4298 = GHSA-3qf3-8w2g-rqmx, no fix | accepted: see the Trivy section, HS256 only and `algorithms=[settings.ALGORITHM]` at decode |
 | ecdsa 0.19.2 (via python-jose) | PYSEC-2026-1325, timing attack on ECDSA signing, no fix planned | accepted: the app never signs with ECDSA (HMAC HS256 only) |
+| pillow 13.0.0 | CVE-2026-137940 = GHSA-rr9w-vmjp-9cg9 (medium, published 2026-12-22), crash on `ImageMath` divide/modulo, no fix released | accepted until a fixed Pillow is released: the app only uses `PIL.Image`, never `ImageMath` |
 
-The two accepted ones are ignored by id (`PIP_AUDIT_IGNORE` in the Jenkinsfile), so a new
+The accepted ones are ignored by id (`PIP_AUDIT_IGNORE` in the Jenkinsfile), so a new
 advisory on the same packages is still reported.
 
