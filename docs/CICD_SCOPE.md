@@ -83,7 +83,7 @@ from Docker Hub, because the build may have run on another agent.
 | [Bonus] Monitoring: Prometheus + Grafana | Kais | 3 | agents | merged (PR #22) |
 | [Bonus] Test matrix on several agents: Python 3.11 / 3.12 (3.10 and 3.13 cannot install the pinned requirements, see the `Test matrix` stage) | Kais | 3 | agents | in review |
 | [Bonus] Alertmanager to Slack / Mailpit | Kais | 3 | monitoring | to do |
-| [Bonus] Secret scan (gitleaks) + dependency audit (pip-audit) | Nesrine | 3 | F2 | to do |
+| [Bonus] Secret scan (gitleaks) + dependency audit (pip-audit) | Nesrine | 3 | F2 | merged (PR #29) |
 | [Bonus] Load test k6 on staging, p95 gate before production | Nesrine | 3 | F9 | to do |
 | [Bonus] Blue-green deployment behind nginx | Mohamed Amine | 3 | F10, rollback | to do (lowest priority: drop first if late) |
 
