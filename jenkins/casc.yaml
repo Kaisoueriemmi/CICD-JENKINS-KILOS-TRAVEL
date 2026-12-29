@@ -4,6 +4,13 @@ jenkins:
   systemMessage: "KilosTravel CI/CD - shared Jenkins (Kais, Nesrine, Amine)"
   # The controller only plans: builds run on agents (Controller Isolation).
   numExecutors: 0
+  # One Docker Hub account for every build, the one of the "dockerhub-creds" token:
+  # set here so it also applies on agents, whatever their own environment says.
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: "DOCKERHUB_USER"
+            value: "${DOCKERHUB_USER}"
   # Permanent inbound agents. Each one connects to Jenkins over WebSocket (port 8080 only),
   # so a teammate's PC behind NAT can join through Tailscale.
   nodes:
