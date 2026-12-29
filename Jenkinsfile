@@ -247,6 +247,67 @@ pipeline {
             }
         }
 
+        // Bonus: test matrix. Unit + in-process HTTP tests on every Python version the
+        // pinned requirements install on, one cell per version, in parallel.
+        // Not 3.10: fastapi 0.165.0 needs >= 3.11. Not 3.13: psycopg2-binary 2.9.9 has
+        // no 3.13 wheel (checked 25/12 in python:<v>-slim containers).
+        // Each cell asks for its own "linux && docker" executor, so Jenkins spreads the cells over the agents
+        // (agent-kais, agent-nesrine, agent-amine). Each cell checks out the code in
+        // its own workspace and builds its own .venv-py<version>: nothing is shared
+        // with the main workspace. Failed tests -> yellow build, as in "Tests".
+        // Only agent-kais online: its free executor runs the cells one after the
+        // other (the run holds the other one), hence the stage timeout.
+        stage('Test matrix') {
+            options { timeout(time: 15, unit: 'MINUTES') }
+            matrix {
+                axes {
+                    axis {
+                        name 'PYTHON_VERSION'
+                        values '3.11', '3.12'
+                    }
+                }
+                agent {
+                    docker {
+                        image "python:${PYTHON_VERSION}-slim"
+                        label 'linux && docker'
+                        args '-e HOME=/tmp'
+                    }
+                }
+                stages {
+                    stage('Tests on Python') {
+                        steps {
+                            sh '''
+                                python --version
+                                rm -rf .venv-py$PYTHON_VERSION build/matrix
+                                python -m venv .venv-py$PYTHON_VERSION
+                                .venv-py$PYTHON_VERSION/bin/pip install -q --disable-pip-version-check -r backend/requirements.txt
+                                mkdir -p build/matrix
+                            '''
+                            dir('backend') {
+                                script {
+                                    def status = sh(returnStatus: true, script: '''
+                                        RATE_LIMIT_ENABLED=false \
+                                        ../.venv-py$PYTHON_VERSION/bin/pytest -m "unit or http" -p no:cacheprovider \
+                                            -o junit_suite_name=python-$PYTHON_VERSION \
+                                            --junitxml=../build/matrix/python-$PYTHON_VERSION.xml
+                                    ''')
+                                    markTestResult("Python ${env.PYTHON_VERSION}", status)
+                                }
+                            }
+                        }
+                        post {
+                            always {
+                                junit allowEmptyResults: true, testResults: 'build/matrix/*.xml'
+                            }
+                            cleanup {
+                                cleanWs()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Bonus: app + PostgreSQL in their own containers, HTTP tests against them
         stage('HTTP tests vs PostgreSQL') {
             environment {
