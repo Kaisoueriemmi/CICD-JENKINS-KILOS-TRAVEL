@@ -76,7 +76,8 @@ pipeline {
         // docs/CICD_SCOPE.md, "Secret scan and dependency audit"):
         //   PYSEC-2026-4298 python-jose: HS256 only, algorithms restricted at decode
         //   PYSEC-2026-1325 ecdsa: timing attack on ECDSA signing, never used here
-        PIP_AUDIT_IGNORE  = '--ignore-vuln PYSEC-2026-4298 --ignore-vuln PYSEC-2026-1325'
+        //   CVE-2026-137940 pillow: ImageMath divide/modulo crash, ImageMath never used
+        PIP_AUDIT_IGNORE  = '--ignore-vuln PYSEC-2026-4298 --ignore-vuln PYSEC-2026-1325 --ignore-vuln CVE-2026-137940'
     }
 
     stages {
