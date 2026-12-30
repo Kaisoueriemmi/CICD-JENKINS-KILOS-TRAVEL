@@ -1,0 +1,70 @@
+Started by user Kais Oueriemmi
+[Pipeline] Start of Pipeline
+[Pipeline] properties
+[Pipeline] node
+Running on Jenkins in /var/jenkins_home/workspace/bg-test
+[Pipeline] deleteDir
+[Pipeline] sh
++ cp -r /tmp/repo/k8s .
+[Pipeline] withEnv
+[Pipeline] withEnv
+[Pipeline] withCredentials
+Masking supported pattern matches of $KUBECONFIG or $APP_SECRET_KEY
+[Pipeline] sh
++ kubectl -n kilostravel-production get service kilostravel -o jsonpath={.spec.selector.color}
+[Pipeline] sh
++ kubectl -n kilostravel-production get service kilostravel
++ kubectl -n kilostravel-production get deployment/kilostravel
++ kubectl -n kilostravel-production patch deployment/kilostravel -p {"spec":{"template":{"metadata":{"labels":{"color":"legacy"}}}}}
+deployment.apps/kilostravel patched
++ kubectl -n kilostravel-production rollout status deployment/kilostravel --timeout=120s
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+deployment "kilostravel" successfully rolled out
++ kubectl -n kilostravel-production patch service kilostravel -p {"spec":{"selector":{"app":"kilostravel","color":"legacy"}}}
+service/kilostravel patched
+[Pipeline] echo
+Blue-green: live color = legacy, deploying 1.0.17 on blue
+[Pipeline] withEnv
+[Pipeline] sh
++ rm -rf build/k8s
++ mkdir -p build/k8s
++ cp -r k8s/. build/k8s/
++ BG=build/k8s/overlays/production-blue-green
++ sed -i s/COLOR/blue/g build/k8s/overlays/production-blue-green/kustomization.yaml
++ printf \nimages:\n  - name: kilostravel-backend\n    newName: %s\n    newTag: "%s"\n nesrinebousrih/kilostravel-backend 1.0.17
++ kubectl apply -f build/k8s/overlays/production/namespace.yaml
+namespace/kilostravel-production unchanged
++ kubectl -n kilostravel-production create secret generic kilostravel-secret --from-literal=SECRET_KEY=**** --dry-run=client -o yaml
++ kubectl apply -f -
+secret/kilostravel-secret configured
+[Pipeline] sh
++ kubectl apply -k build/k8s/overlays/production-blue-green
+configmap/kilostravel-config-tt2d94t9t6 unchanged
+deployment.apps/kilostravel-blue created
++ kubectl -n kilostravel-production annotate deployment/kilostravel-blue --overwrite kubernetes.io/change-cause=Jenkins kilostravel-pipeline #402: image 1.0.17 (blue)
+deployment.apps/kilostravel-blue annotated
++ kubectl -n kilostravel-production rollout status deployment/kilostravel-blue --timeout=120s
+Waiting for deployment "kilostravel-blue" rollout to finish: 0 of 1 updated replicas are available...
+deployment "kilostravel-blue" successfully rolled out
+[Pipeline] withEnv
+[Pipeline] sh
++ cksum
++ cut -d  -f1
++ echo kilostravel-productiondeployment/kilostravel-blue
++ kubectl -n kilostravel-production port-forward deployment/kilostravel-blue 18300:8000
++ curl -fsS --max-time 5 http://localhost:18300/health
++ echo Smoke test OK (deployment/kilostravel-blue): GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK (deployment/kilostravel-blue): GET /health -> {"status":"healthy","environment":"production"}
++ curl -fsS --max-time 5 http://localhost:18300/api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18
++ echo Smoke test OK (deployment/kilostravel-blue): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+Smoke test OK (deployment/kilostravel-blue): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] input
+Smoke test passed on blue (1.0.17). Send production users to blue?
+Switch to blue or Abort
+[Pipeline] End of Pipeline
+Rejected by Kais Oueriemmi
+org.jenkinsci.plugins.workflow.actions.ErrorAction$ErrorId: b73d8734-3b45-4adf-baea-d8e6381d9cc5
+Finished: ABORTED

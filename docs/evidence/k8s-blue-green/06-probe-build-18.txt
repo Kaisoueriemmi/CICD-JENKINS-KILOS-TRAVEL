@@ -1,0 +1,18 @@
+Started by user Kais Oueriemmi
+[Pipeline] Start of Pipeline
+[Pipeline] properties
+[Pipeline] node
+Running on Jenkins in /var/jenkins_home/workspace/bg-test
+[Pipeline] deleteDir
+[Pipeline] sh
++ cp -r /tmp/repo/k8s .
+[Pipeline] withEnv
+[Pipeline] withEnv
+[Pipeline] withCredentials
+Masking supported pattern matches of $KUBECONFIG or $APP_SECRET_KEY
+[Pipeline] sh
++ kubectl -n kilostravel-production get service kilostravel -o jsonpath={.spec.selector.color}
+[Pipeline] error
+[Pipeline] End of Pipeline
+ERROR: production is on blue-green (users on green): run with K8S_STRATEGY=blue-green
+Finished: FAILURE

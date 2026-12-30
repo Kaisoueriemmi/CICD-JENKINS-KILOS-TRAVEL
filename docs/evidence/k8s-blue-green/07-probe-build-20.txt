@@ -1,0 +1,100 @@
+Started by user Kais Oueriemmi
+[Pipeline] Start of Pipeline
+[Pipeline] properties
+[Pipeline] node
+Running on Jenkins in /var/jenkins_home/workspace/bg-test
+[Pipeline] deleteDir
+[Pipeline] sh
++ cp -r /tmp/repo/k8s .
+[Pipeline] withEnv
+[Pipeline] withEnv
+[Pipeline] withCredentials
+Masking supported pattern matches of $KUBECONFIG or $APP_SECRET_KEY
+[Pipeline] sh
++ kubectl -n kilostravel-production get service kilostravel -o jsonpath={.spec.selector.color}
+[Pipeline] echo
+Blue-green: live color = green, deploying 1.0.25-bad on blue
+[Pipeline] withEnv
+[Pipeline] sh
++ rm -rf build/k8s
++ mkdir -p build/k8s
++ cp -r k8s/. build/k8s/
++ BG=build/k8s/overlays/production-blue-green
++ sed -i s/COLOR/blue/g build/k8s/overlays/production-blue-green/kustomization.yaml
++ printf \nimages:\n  - name: kilostravel-backend\n    newName: %s\n    newTag: "%s"\n aminebougui/kilostravel-backend 1.0.25-bad
++ kubectl apply -f build/k8s/overlays/production/namespace.yaml
+namespace/kilostravel-production unchanged
++ kubectl -n kilostravel-production create secret generic kilostravel-secret --from-literal=SECRET_KEY=**** --dry-run=client -o yaml
++ kubectl apply -f -
+secret/kilostravel-secret configured
+[Pipeline] sh
++ kubectl apply -k build/k8s/overlays/production-blue-green
+configmap/kilostravel-config-tt2d94t9t6 unchanged
+deployment.apps/kilostravel-blue unchanged
++ kubectl -n kilostravel-production annotate deployment/kilostravel-blue --overwrite kubernetes.io/change-cause=Jenkins kilostravel-pipeline #407: image 1.0.25-bad (blue)
+deployment.apps/kilostravel-blue annotated
++ kubectl -n kilostravel-production rollout status deployment/kilostravel-blue --timeout=120s
+Waiting for deployment "kilostravel-blue" rollout to finish: 1 old replicas are pending termination...
+error: timed out waiting for the condition
+[Pipeline] sh
++ kubectl -n kilostravel-production logs deployment/kilostravel-blue --tail=50
+Found 2 pods, using pod/kilostravel-blue-6c7846994d-lvj4f
+INFO:     127.0.0.1:58974 - "GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 HTTP/1.1" 200 OK
+INFO:     10.244.0.1:44252 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:43574 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:57240 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:55020 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:55024 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:35786 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:50960 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:33970 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:33980 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:40340 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:54138 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:37944 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:37952 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:39626 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:39732 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:34780 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:34796 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:59694 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:54544 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:55900 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:55914 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:48602 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:56758 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:50230 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:50244 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:37214 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:52760 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:41920 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:41934 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:58748 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:56450 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:48738 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:48752 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:48020 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:36054 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:38296 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:38312 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:49156 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:47098 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:33138 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:33140 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:49430 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:49128 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:50184 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:50200 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:43618 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:35822 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:33846 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:33848 - "GET /health HTTP/1.1" 200 OK
++ kubectl -n kilostravel-production rollout undo deployment/kilostravel-blue
+deployment.apps/kilostravel-blue rolled back
++ kubectl -n kilostravel-production rollout status deployment/kilostravel-blue --timeout=120s
+Waiting for deployment "kilostravel-blue" rollout to finish: 1 old replicas are pending termination...
+deployment "kilostravel-blue" successfully rolled out
+[Pipeline] error
+[Pipeline] End of Pipeline
+ERROR: Blue-green: blue failed its smoke test, users stay on green (no switch)
+Finished: FAILURE

@@ -112,8 +112,24 @@ to `post { cleanup }`, which runs last, after the e-mails. Proof: screenshot 11.
 | Coverage, yellow under 70 % | Untested code goes unnoticed | `Coverage` stage merges the coverage files, writes XML and HTML, `coverage report --fail-under=70` turns the build yellow (`COVERAGE_MIN`) | Screenshot 05: 77 % against a 70 % threshold | Kais |
 | Automatic triggers | Nobody has to click "Build Now" | `pollSCM('H/5 * * * *')` plus a nightly `cron('H 2 * * *')` | The merge of #15 started run #12 by itself | Kais |
 | Timeouts and retries | A stuck build blocks the only Jenkins; a network blip fails a push | `timeout(30 MINUTES)` on the whole pipeline, `timeout(10 MINUTES)` and `retry(3)` on the Docker Hub push, `timeout(15 MINUTES)` on the Trivy scan | In `Jenkinsfile` (`options`, push and scan stages) | Kais |
+| Kubernetes target | A bad version takes the only Docker host down | `DEPLOY_TARGET=k8s`: probes, `maxUnavailable: 0`, `rollout undo` on failure, `change-cause` per build | `docs/evidence/k8s-kind/` | Kais |
+| RBAC for Jenkins | A stolen kubeconfig could delete anything | `k8s/rbac/`: ServiceAccount + Role with only the deploy verbs, no `delete`, one Secret | `docs/evidence/k8s-rbac/` (`auth can-i`) | Kais |
+| Blue-green production | Users meet a version nobody has checked | `K8S_STRATEGY=blue-green`: idle color, smoke test, approval, Service switch | `docs/evidence/k8s-blue-green/` | Kais |
 | Shared Jenkins as code | A hand-configured Jenkins cannot be rebuilt or shared | `jenkins/`: Dockerfile (LTS JDK 21 + Docker client and Compose plugin), `plugins.txt`, `casc.yaml` (users, credentials, Mailpit, the job), reached by the team through Tailscale | Config reviewed in pull requests, in `jenkins/` | Kais |
 | `TODO (Amine)`: rollback, multibranch, Slack | | | | Amine |
+
+**Which deployment strategy, and why?** The course's three questions:
+
+| | Docker (graded) | K8s rolling | K8s blue-green |
+|---|---|---|---|
+| Downtime | seconds | none | none |
+| Users exposed first | 100 % | 100 %, pod by pod | 0 % until the switch |
+| Rollback | previous container | `rollout undo` | Service switch (seconds) |
+| Cost | 1 container | +1 pod during update | 2 pods |
+
+Staging tolerates seconds of downtime. Production gets blue-green: tested in place before any user, rolled
+back by a selector change. No canary: one replica and no app metrics to compare. Limit: one SQLite file
+per color (a shared database would need expand / migrate / contract).
 
 **GitHub Actions or Jenkins?** We keep both. GitHub Actions gives a fast check on every
 pull request, needs no server and is always on. Jenkins is the delivery pipeline: it is
