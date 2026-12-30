@@ -6,6 +6,9 @@ metadata:
     app: kilostravel
 spec:
   replicas: 1 # SQLite: one pod only (each pod would have its own database)
+  # Old ReplicaSets kept for "kubectl rollout undo" (default 10). 5 is enough
+  # to go back a few releases, and keeps "rollout history" short.
+  revisionHistoryLimit: 5
   selector:
     matchLabels:
       app: kilostravel

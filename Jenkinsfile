@@ -108,6 +108,8 @@ pipeline {
                             $KUSTOMIZE_IMAGE build /repo/k8s/overlays/$env > build/k8s-$env.yaml
                         docker run --rm -i $KUBECONFORM_IMAGE -strict -summary - < build/k8s-$env.yaml
                     done
+                    # RBAC for Jenkins (applied once by an admin, not by the pipeline)
+                    docker run --rm -i $KUBECONFORM_IMAGE -strict -summary - < k8s/rbac/jenkins-deployer.yaml
                 '''
             }
         }
@@ -710,9 +712,14 @@ def deployToKubernetes(String envName) {
                     --from-literal=SECRET_KEY="$APP_SECRET_KEY" --dry-run=client -o yaml \
                     | kubectl apply -f -
             '''
+            // change-cause: "kubectl rollout history" shows which build and tag
+            // each revision is, instead of <none> (copied to the ReplicaSet).
             def applyStatus = sh(returnStatus: true, script: '''
                 kubectl apply -k build/k8s/overlays/$TARGET_ENV
+                kubectl -n "$NS" annotate deployment/kilostravel --overwrite \
+                    kubernetes.io/change-cause="Jenkins $JOB_NAME #$BUILD_NUMBER: image $IMAGE_TAG"
                 kubectl -n "$NS" rollout status deployment/kilostravel --timeout=120s
+                kubectl -n "$NS" rollout history deployment/kilostravel
             ''')
             def smokeStatus = applyStatus != 0 ? applyStatus : sh(returnStatus: true, script: '''
                 port=$((18000 + $(echo "$NS" | cksum | cut -d' ' -f1) % 1000))
