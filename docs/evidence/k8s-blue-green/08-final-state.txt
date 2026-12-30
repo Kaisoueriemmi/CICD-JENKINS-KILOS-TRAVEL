@@ -1,0 +1,15 @@
+$ kubectl -n kilostravel-production get service kilostravel -o jsonpath='{.spec.selector}'
+{"app":"kilostravel","color":"green"}
+
+$ kubectl -n kilostravel-production get deploy -L color -o wide
+NAME                READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                                      SELECTOR                      COLOR
+kilostravel         1/1     1            1           7m25s   backend      aminebougui/kilostravel-backend:1.0.25      app=kilostravel               
+kilostravel-blue    1/1     1            1           6m58s   backend      nesrinebousrih/kilostravel-backend:1.0.17   app=kilostravel,color=blue    blue
+kilostravel-green   1/1     1            1           6m20s   backend      aminebougui/kilostravel-backend:1.0.25      app=kilostravel,color=green   green
+
+$ kubectl -n kilostravel-production rollout history deployment/kilostravel-blue
+deployment.apps/kilostravel-blue 
+REVISION  CHANGE-CAUSE
+2         Jenkins kilostravel-pipeline #407: image 1.0.25-bad (blue)
+3         Jenkins kilostravel-pipeline #403: image 1.0.17 (blue)
+

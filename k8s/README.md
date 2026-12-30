@@ -118,8 +118,8 @@ overlays/production-blue-green/   one Deployment kilostravel-COLOR (COLOR = blue
 | Step | What the pipeline does (`deployBlueGreen()`) | If it fails |
 |---|---|---|
 | 1 | Reads the live color from the Service selector, picks the other one (idle) | |
-| 2 | Applies the image on `kilostravel-<idle>`, `rollout status` | red, no switch: users stay on the live color |
-| 3 | Smoke test on the idle color (port-forward to its Deployment) | red, no switch |
+| 2 | Applies the image on `kilostravel-<idle>`, `rollout status` | red, no switch, the idle color is undone: users stay on the live color |
+| 3 | Smoke test on the idle color (port-forward to its Deployment) | same |
 | 4 | `input`: "Send production users to <idle>?" | Abort: no switch, the idle color stays for a look |
 | 5 | `kubectl patch service kilostravel` to `color: <idle>`, smoke test through the Service | switched back to the old color |
 | 6 | The old color keeps running until the next release | |
@@ -131,13 +131,23 @@ kubectl -n kilostravel-production patch service kilostravel \
   -p '{"spec":{"selector":{"app":"kilostravel","color":"blue"}}}'
 ```
 
-The first blue-green run after rolling updates deploys **blue** and moves the Service
-from the rolling Deployment to blue; the rolling Deployment `kilostravel` then gets no
-traffic (scale it to 0 with an admin kubeconfig: Jenkins has no `delete`). Each color
-has its own SQLite file: data written after a switch is not in the other color.
+**First blue-green run** (the Service selector is only `app=kilostravel`): blue pods
+would match it and get users before the approval. So the pipeline first gives the
+rolling Deployment `kilostravel` the color `legacy` (its pod rolls once, same version)
+and points the Service at `color: legacy`. Users stay on the version they have; blue
+gets none until the switch.
 
-Proof (`docs/evidence/k8s-blue-green/`): the two functions copied unchanged from the
-Jenkinsfile, run on a test Jenkins against kind with the `jenkins` ServiceAccount:
-1.0.25 on blue (approved), 1.0.17 on green (approved, blue kept), a tag that does not
-exist on blue (no switch, users stay on green), approval refused (no switch).
-Not tested yet: a version that passes step 3 but fails step 5 (switch back).
+**Back to rolling?** Once the selector has a color, a run with `K8S_STRATEGY=rolling`
+stops with "production is on blue-green": a rolling update would change a Deployment
+that gets no traffic, and its smoke test would pass on the colored pods. To go back,
+an admin removes the color from the selector.
+
+Each color has its own SQLite file: data written after a switch is not in the other color.
+
+Proof (`docs/evidence/k8s-blue-green/`, summary in `00-sequence.txt`): the functions
+copied unchanged from the Jenkinsfile, run on a test Jenkins against kind with the
+`jenkins` ServiceAccount. Rolling deploy, then the first blue-green run with the
+approval refused (the endpoints during the wait show only the legacy pod), approved
+(users on blue), next release on green, a tag that does not exist (no switch, blue
+undone), a rolling run while on blue-green (refused). Not tested: a version that
+passes step 3 but fails step 5 (switch back).

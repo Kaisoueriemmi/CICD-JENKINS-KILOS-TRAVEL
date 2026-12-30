@@ -713,6 +713,15 @@ def deployToKubernetes(String envName) {
     withEnv(["TARGET_ENV=${envName}", "NS=kilostravel-${envName}"]) {
         withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG'),
                          string(credentialsId: 'kilostravel-secret-key', variable: 'APP_SECRET_KEY')]) {
+            // Production already on blue-green (Service selector has a color): a
+            // rolling update would change deployment/kilostravel, which gets no
+            // traffic, and the smoke test would pass on the colored pods.
+            def liveColor = sh(returnStdout: true, script: '''
+                kubectl -n "$NS" get service kilostravel -o jsonpath='{.spec.selector.color}' 2>/dev/null || true
+            ''').trim()
+            if (liveColor) {
+                error("${envName} is on blue-green (users on ${liveColor}): run with K8S_STRATEGY=blue-green")
+            }
             // Copy of the overlay in build/, with the image tag added: the files in Git never change.
             sh '''
                 rm -rf build/k8s && mkdir -p build/k8s && cp -r k8s/. build/k8s/
@@ -788,13 +797,31 @@ def deployBlueGreen() {
     withEnv(['TARGET_ENV=production', 'NS=kilostravel-production']) {
         withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG'),
                          string(credentialsId: 'kilostravel-secret-key', variable: 'APP_SECRET_KEY')]) {
-            // Live color = the Service selector. No color yet (first blue-green
-            // run after rolling updates): blue becomes the first color.
+            // Live color = the Service selector.
             def live = sh(returnStdout: true, script: '''
                 kubectl -n "$NS" get service kilostravel -o jsonpath='{.spec.selector.color}' 2>/dev/null || true
             ''').trim()
+            if (!live) {
+                // First blue-green run. The selector is only app=kilostravel, so the
+                // new blue pods would get users as soon as they are ready, before
+                // the approval. First give the rolling Deployment (if any) the
+                // color "legacy" and point the Service at it: users stay on the
+                // version they have, and blue is reached by nobody until the switch.
+                sh '''
+                    kubectl -n "$NS" get service kilostravel > /dev/null 2>&1 \
+                        || kubectl apply -n "$NS" -f k8s/base/service.yaml
+                    if kubectl -n "$NS" get deployment/kilostravel > /dev/null 2>&1; then
+                        kubectl -n "$NS" patch deployment/kilostravel \
+                            -p '{"spec":{"template":{"metadata":{"labels":{"color":"legacy"}}}}}'
+                        kubectl -n "$NS" rollout status deployment/kilostravel --timeout=120s
+                    fi
+                    kubectl -n "$NS" patch service kilostravel \
+                        -p '{"spec":{"selector":{"app":"kilostravel","color":"legacy"}}}'
+                '''
+                live = 'legacy'
+            }
             def idle = (live == 'blue') ? 'green' : 'blue'
-            echo "Blue-green: live color = ${live ?: 'none (rolling Deployment)'}, deploying ${env.IMAGE_TAG} on ${idle}"
+            echo "Blue-green: live color = ${live}, deploying ${env.IMAGE_TAG} on ${idle}"
 
             withEnv(["IDLE=${idle}", "LIVE=${live}"]) {
                 sh '''
@@ -807,9 +834,6 @@ def deployBlueGreen() {
                     kubectl -n "$NS" create secret generic kilostravel-secret \
                         --from-literal=SECRET_KEY="$APP_SECRET_KEY" --dry-run=client -o yaml \
                         | kubectl apply -f -
-                    # The Service, once (first run): the base one, selector app=kilostravel
-                    kubectl -n "$NS" get service kilostravel > /dev/null 2>&1 \
-                        || kubectl apply -n "$NS" -f k8s/base/service.yaml
                 '''
                 def deployStatus = sh(returnStatus: true, script: '''
                     kubectl apply -k build/k8s/overlays/production-blue-green
@@ -818,8 +842,15 @@ def deployBlueGreen() {
                     kubectl -n "$NS" rollout status deployment/kilostravel-$IDLE --timeout=120s
                 ''')
                 if (deployStatus != 0 || k8sSmokeTest("deployment/kilostravel-${idle}") != 0) {
-                    sh 'kubectl -n "$NS" logs deployment/kilostravel-$IDLE --tail=50 || true'
-                    error("Blue-green: ${idle} failed its smoke test, users stay on ${live ?: 'the current version'} (no switch)")
+                    // Undo the idle color too, so it stays a clean rollback target
+                    // (otherwise its spec keeps the bad tag, mid-rollout).
+                    sh '''
+                        kubectl -n "$NS" logs deployment/kilostravel-$IDLE --tail=50 || true
+                        if kubectl -n "$NS" rollout undo deployment/kilostravel-$IDLE; then
+                            kubectl -n "$NS" rollout status deployment/kilostravel-$IDLE --timeout=120s || true
+                        fi
+                    '''
+                    error("Blue-green: ${idle} failed its smoke test, users stay on ${live} (no switch)")
                 }
 
                 timeout(time: 15, unit: 'MINUTES') {
@@ -834,22 +865,14 @@ def deployBlueGreen() {
                     kubectl -n "$NS" get service kilostravel -o jsonpath='selector: {.spec.selector}{"\\n"}'
                 '''
                 if (k8sSmokeTest('service/kilostravel') != 0) {
-                    if (live) {
-                        sh '''
-                            kubectl -n "$NS" patch service kilostravel \
-                                -p "{\\"spec\\":{\\"selector\\":{\\"app\\":\\"kilostravel\\",\\"color\\":\\"$LIVE\\"}}}"
-                            echo "Rollback: Service switched back to $LIVE"
-                        '''
-                    } else {
-                        sh '''
-                            kubectl -n "$NS" patch service kilostravel --type=json \
-                                -p '[{"op":"remove","path":"/spec/selector/color"}]'
-                            echo "Rollback: Service back to the rolling Deployment"
-                        '''
-                    }
+                    sh '''
+                        kubectl -n "$NS" patch service kilostravel \
+                            -p "{\\"spec\\":{\\"selector\\":{\\"app\\":\\"kilostravel\\",\\"color\\":\\"$LIVE\\"}}}"
+                        echo "Rollback: Service switched back to $LIVE"
+                    '''
                     error("Blue-green: smoke test through the Service failed after the switch, switched back")
                 }
-                echo "production: users now on ${idle} (${env.IMAGE_REPO}:${env.IMAGE_TAG}); ${live ?: 'the rolling Deployment'} kept for a fast rollback"
+                echo "production: users now on ${idle} (${env.IMAGE_REPO}:${env.IMAGE_TAG}); ${live} kept for a fast rollback"
             }
         }
     }

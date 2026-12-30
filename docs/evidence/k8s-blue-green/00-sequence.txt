@@ -1,0 +1,81 @@
+# 2026-12-30. deployToKubernetes(), deployBlueGreen() and k8sSmokeTest() copied unchanged from
+# the Jenkinsfile, run on a test Jenkins (sandbox on) against kind, with the kubeconfig of the
+# jenkins ServiceAccount (k8s/rbac). The "while the approval waits" lines are read with an
+# admin kubeconfig while the input step is pending, before it is answered.
+#
+# 401 rolling deploy (start state, Service selector app=kilostravel)
+# 402 first blue-green run, approval refused: rolling pods get color=legacy, blue gets no users
+# 403 same, approved: users move from legacy to blue
+# 404 next release on green, approved: blue kept
+# 405 tag that does not exist: no switch, users stay on green
+# 406 rolling run while production is on blue-green: refused (no false green)
+# (build numbers in the console: probe #13-#18 = pipeline #401-#406)
+
+=== probe build #13 (aminebougui/kilostravel-backend:1.0.25, approval: none) -> SUCCESS
+Smoke test OK: GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK: GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+Finished: SUCCESS
+
+--- 11:22:12 while the approval waits: selector {"app":"kilostravel","color":"legacy"}
+endpoints:
+10.244.0.16 kilostravel-d67886557-fgksh
+(now answering: abort)
+=== probe build #14 (nesrinebousrih/kilostravel-backend:1.0.17, approval: abort) -> ABORTED
+deployment.apps/kilostravel patched
+service/kilostravel patched
+Blue-green: live color = legacy, deploying 1.0.17 on blue
+Smoke test OK (deployment/kilostravel-blue): GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK (deployment/kilostravel-blue): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+Smoke test passed on blue (1.0.17). Send production users to blue?
+Finished: ABORTED
+
+--- 11:22:29 while the approval waits: selector {"app":"kilostravel","color":"legacy"}
+endpoints:
+10.244.0.16 kilostravel-d67886557-fgksh
+(now answering: proceed)
+=== probe build #15 (nesrinebousrih/kilostravel-backend:1.0.17, approval: proceed) -> SUCCESS
+Blue-green: live color = legacy, deploying 1.0.17 on blue
+Smoke test OK (deployment/kilostravel-blue): GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK (deployment/kilostravel-blue): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+Smoke test passed on blue (1.0.17). Send production users to blue?
+service/kilostravel patched
+selector: {"app":"kilostravel","color":"blue"}
+Smoke test OK (service/kilostravel): GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK (service/kilostravel): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+production: users now on blue (nesrinebousrih/kilostravel-backend:1.0.17); legacy kept for a fast rollback
+Finished: SUCCESS
+
+--- 11:22:50 while the approval waits: selector {"app":"kilostravel","color":"blue"}
+endpoints:
+10.244.0.17 kilostravel-blue-6c7846994d-lvj4f
+(now answering: proceed)
+=== probe build #16 (aminebougui/kilostravel-backend:1.0.25, approval: proceed) -> SUCCESS
+Blue-green: live color = blue, deploying 1.0.25 on green
+Smoke test OK (deployment/kilostravel-green): GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK (deployment/kilostravel-green): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+Smoke test passed on green (1.0.25). Send production users to green?
+service/kilostravel patched
+selector: {"app":"kilostravel","color":"green"}
+Smoke test OK (service/kilostravel): GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK (service/kilostravel): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+production: users now on green (aminebougui/kilostravel-backend:1.0.25); blue kept for a fast rollback
+Finished: SUCCESS
+
+=== probe build #17 (aminebougui/kilostravel-backend:1.0.25-bad, approval: proceed) -> FAILURE
+Blue-green: live color = green, deploying 1.0.25-bad on blue
+error: timed out waiting for the condition
+ERROR: Blue-green: blue failed its smoke test, users stay on green (no switch)
+Finished: FAILURE
+
+=== probe build #18 (aminebougui/kilostravel-backend:1.0.25, approval: none) -> FAILURE
+ERROR: production is on blue-green (users on green): run with K8S_STRATEGY=blue-green
+Finished: FAILURE
+
+
+# 407 (probe #20) after adding "rollout undo" on the idle color: the bad tag again on blue.
+# No switch, and blue is back on its previous version (clean rollback target).
+=== probe build #20 (aminebougui/kilostravel-backend:1.0.25-bad, approval: proceed) -> FAILURE
+Blue-green: live color = green, deploying 1.0.25-bad on blue
+error: timed out waiting for the condition
+ERROR: Blue-green: blue failed its smoke test, users stay on green (no switch)
+Finished: FAILURE
