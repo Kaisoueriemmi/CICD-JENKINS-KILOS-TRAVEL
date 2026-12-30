@@ -1,0 +1,10 @@
+$ kubectl -n kilostravel-staging get deploy,rs,pods (admin view, after the rollback)
+NAME                          READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                   SELECTOR
+deployment.apps/kilostravel   1/1     1            1           97s   backend      aminebougui/kilostravel-backend:1.0.25   app=kilostravel
+
+NAME                                     DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                                       SELECTOR
+replicaset.apps/kilostravel-6bcb7d566b   1         1         1       97s   backend      aminebougui/kilostravel-backend:1.0.25       app=kilostravel,pod-template-hash=6bcb7d566b
+replicaset.apps/kilostravel-6d6ddbd988   0         0         0       88s   backend      aminebougui/kilostravel-backend:1.0.25-bad   app=kilostravel,pod-template-hash=6d6ddbd988
+
+NAME                               READY   STATUS    RESTARTS   AGE   IP           NODE                    NOMINATED NODE   READINESS GATES
+pod/kilostravel-6bcb7d566b-mrd6m   1/1     Running   0          97s   10.244.0.5   kt-rbac-control-plane   <none>           <none>

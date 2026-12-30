@@ -121,3 +121,4 @@ jobs:
               build /repo/k8s/overlays/$env > "$env.yaml"
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary - < "$env.yaml"
           done
+          docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary - < k8s/rbac/jenkins-deployer.yaml

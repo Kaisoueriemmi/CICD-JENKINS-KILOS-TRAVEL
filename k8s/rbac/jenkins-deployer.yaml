@@ -1,0 +1,189 @@
+# Least privilege for Jenkins (chapter 8 - RBAC: WHO, WHAT, WHERE).
+#
+# Applied ONCE by a cluster admin, never by the pipeline:
+#   kubectl apply -f k8s/rbac/jenkins-deployer.yaml
+# Then build the "kubeconfig" Jenkins credential from the ServiceAccount token
+# (k8s/README.md, "RBAC for Jenkins").
+#
+#   WHO   ServiceAccount jenkins (namespace kilostravel-ci)
+#   WHAT  Role kilostravel-deployer: exactly the verbs the deploy stages use
+#   WHERE kilostravel-staging and kilostravel-production only
+#
+# The verbs come from the commands in deployToKubernetes() (Jenkinsfile) and
+# Jenkinsfile.rollback, checked one by one with "kubectl auth can-i" on kind
+# (docs/evidence/k8s-rbac/). No "delete" anywhere, no access to other
+# namespaces, and only the one Secret the pipeline writes.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kilostravel-ci
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kilostravel-staging
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kilostravel-production
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jenkins
+  namespace: kilostravel-ci
+automountServiceAccountToken: false
+---
+# Long-lived token for the kubeconfig credential (revoke = delete this Secret).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jenkins-token
+  namespace: kilostravel-ci
+  annotations:
+    kubernetes.io/service-account.name: jenkins
+type: kubernetes.io/service-account-token
+---
+# Namespaces are cluster-wide objects: a namespaced Role cannot cover them.
+# The pipeline runs "kubectl apply -f namespace.yaml" (and the overlays list
+# namespace.yaml), so Jenkins may read and patch these two namespaces, by name.
+# It cannot create, delete or even list any other namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kilostravel-namespaces
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: ["kilostravel-staging", "kilostravel-production"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: jenkins-kilostravel-namespaces
+subjects:
+  - kind: ServiceAccount
+    name: jenkins
+    namespace: kilostravel-ci
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kilostravel-namespaces
+---
+# The same Role in both namespaces (a Role only works in its own namespace).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kilostravel-deployer
+  namespace: kilostravel-staging
+rules: # keep identical to the production Role below
+  # kubectl apply -k, set image, annotate, rollout status / undo / history
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "patch", "update"]
+  # rollout status / undo / history read the ReplicaSets (one per revision)
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  # kubectl apply -k: the Service and the hash-suffixed ConfigMap
+  - apiGroups: [""]
+    resources: ["services", "configmaps"]
+    verbs: ["get", "list", "create", "patch"]
+  # kubectl create secret ... | kubectl apply -f -  (first run creates it;
+  # "create" cannot be limited by name in RBAC)
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  # ...later runs read and patch it: only this one Secret, no other
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["kilostravel-secret"]
+    verbs: ["get", "patch"]
+  # smoke test through kubectl port-forward, and logs on failure
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  # kubectl describe deployment (events) on failure
+  - apiGroups: ["", "events.k8s.io"]
+    resources: ["events"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kilostravel-deployer
+  namespace: kilostravel-production
+rules: # same rules as in kilostravel-staging
+  # kubectl apply -k, set image, annotate, rollout status / undo / history
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "patch", "update"]
+  # rollout status / undo / history read the ReplicaSets (one per revision)
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  # kubectl apply -k: the Service and the hash-suffixed ConfigMap
+  - apiGroups: [""]
+    resources: ["services", "configmaps"]
+    verbs: ["get", "list", "create", "patch"]
+  # kubectl create secret ... | kubectl apply -f -  (first run creates it;
+  # "create" cannot be limited by name in RBAC)
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  # ...later runs read and patch it: only this one Secret, no other
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["kilostravel-secret"]
+    verbs: ["get", "patch"]
+  # smoke test through kubectl port-forward, and logs on failure
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  # kubectl describe deployment (events) on failure
+  - apiGroups: ["", "events.k8s.io"]
+    resources: ["events"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-deployer
+  namespace: kilostravel-staging
+subjects:
+  - kind: ServiceAccount
+    name: jenkins
+    namespace: kilostravel-ci
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kilostravel-deployer
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-deployer
+  namespace: kilostravel-production
+subjects:
+  - kind: ServiceAccount
+    name: jenkins
+    namespace: kilostravel-ci
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kilostravel-deployer

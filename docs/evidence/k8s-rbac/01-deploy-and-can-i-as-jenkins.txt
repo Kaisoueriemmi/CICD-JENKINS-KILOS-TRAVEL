@@ -1,0 +1,78 @@
+# 2026-12-30, kind cluster (kind v0.33.0), kubectl v1.31.4 (same as jenkins/Dockerfile.agent)
+# Admin step: kubectl apply -f k8s/rbac/jenkins-deployer.yaml
+# Then the commands of deployToKubernetes() (Jenkinsfile), replayed with the
+# kubeconfig of the ServiceAccount kilostravel-ci/jenkins (token, not admin).
+# Build #102 uses a tag that does not exist, to run the failure path (describe, logs, rollout undo).
+
+===== deploy aminebougui/kilostravel-backend:1.0.25 to kilostravel-staging (build #101) =====
+namespace/kilostravel-staging unchanged
+secret/kilostravel-secret created
+namespace/kilostravel-staging unchanged
+configmap/kilostravel-config-77bcff44kg created
+service/kilostravel created
+deployment.apps/kilostravel created
+deployment.apps/kilostravel annotated
+Waiting for deployment "kilostravel" rollout to finish: 0 of 1 updated replicas are available...
+deployment "kilostravel" successfully rolled out
+Smoke: GET /health -> {"status":"healthy","environment":"staging"}
+deployment.apps/kilostravel 
+REVISION  CHANGE-CAUSE
+1         Jenkins kilostravel-pipeline #101: image 1.0.25
+
+===== deploy aminebougui/kilostravel-backend:1.0.25-bad to kilostravel-staging (build #102) =====
+namespace/kilostravel-staging unchanged
+secret/kilostravel-secret configured
+namespace/kilostravel-staging unchanged
+configmap/kilostravel-config-77bcff44kg unchanged
+service/kilostravel unchanged
+deployment.apps/kilostravel configured
+deployment.apps/kilostravel annotated
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+error: timed out waiting for the condition
+--- rollout failed: the failure path of the pipeline
+  Progressing    True    ReplicaSetUpdated
+OldReplicaSets:  kilostravel-6bcb7d566b (1/1 replicas created)
+NewReplicaSet:   kilostravel-6d6ddbd988 (1/1 replicas created)
+Events:
+  Type    Reason             Age   From                   Message
+  ----    ------             ----  ----                   -------
+  Normal  ScalingReplicaSet  69s   deployment-controller  Scaled up replica set kilostravel-6bcb7d566b from 0 to 1
+  Normal  ScalingReplicaSet  60s   deployment-controller  Scaled up replica set kilostravel-6d6ddbd988 from 0 to 1
+Found 2 pods, using pod/kilostravel-6bcb7d566b-mrd6m
+INFO:     10.244.0.1:52296 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:52300 - "GET /health HTTP/1.1" 200 OK
+INFO:     10.244.0.1:38832 - "GET /health HTTP/1.1" 200 OK
+deployment.apps/kilostravel rolled back
+Waiting for deployment "kilostravel" rollout to finish: 1 old replicas are pending termination...
+deployment "kilostravel" successfully rolled out
+Rollback: kubectl rollout undo done
+deployment.apps/kilostravel 
+REVISION  CHANGE-CAUSE
+2         Jenkins kilostravel-pipeline #102: image 1.0.25-bad
+3         Jenkins kilostravel-pipeline #101: image 1.0.25
+
+===== kubectl auth can-i as the jenkins ServiceAccount =====
+patch deployments -n kilostravel-staging                     yes
+create pods --subresource=portforward -n kilostravel-staging yes
+get secrets/kilostravel-secret -n kilostravel-staging        yes
+patch deployments -n kilostravel-production                  yes
+create pods --subresource=portforward -n kilostravel-production yes
+get secrets/kilostravel-secret -n kilostravel-production     yes
+--- must all be no
+delete deployments -n kilostravel-production                 no
+delete namespaces/kilostravel-production                     Warning: resource 'namespaces' is not namespace scoped
+
+no
+get secrets -n kilostravel-production                        no
+get secrets/jenkins-token -n kilostravel-ci                  no
+list namespaces                                              Warning: resource 'namespaces' is not namespace scoped
+
+no
+create namespaces                                            Warning: resource 'namespaces' is not namespace scoped
+
+no
+patch deployments -n kube-system                             no
+get pods -n default                                          no
+create clusterrolebindings                                   Warning: resource 'clusterrolebindings' is not namespace scoped in group 'rbac.authorization.k8s.io'
+
+no
