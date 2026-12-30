@@ -165,4 +165,4 @@ back with the same users, credentials and job; only the volume needed repair.
 
 ## 7. Screenshots
 
-The list and status of the 13 screenshots is in `screenshots/README.md`.
+The list and status of the 14 screenshots is in `screenshots/README.md`.
