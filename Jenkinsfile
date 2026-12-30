@@ -25,7 +25,10 @@ pipeline {
     }
 
     // Bonus: timeouts. A stuck build stops after 30 minutes.
+    // timestamps(): a time before each console line, so a slow build shows
+    // where the time went (Session 11 - Monitoring; Timestamper plugin).
     options {
+        timestamps()
         timeout(time: 30, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '20'))
         disableConcurrentBuilds()
@@ -65,6 +68,9 @@ pipeline {
         // Bonus (Kubernetes): manifest tools, pinned
         KUSTOMIZE_IMAGE   = 'registry.k8s.io/kustomize/kustomize:v5.4.3'
         KUBECONFORM_IMAGE = 'ghcr.io/yannh/kubeconform:v0.6.7'
+
+        // Monitoring: same Prometheus version as jenkins/docker-compose.monitoring.yml
+        PROMETHEUS_IMAGE  = 'prom/prometheus:v2.55.1'
 
         // Bonus: image scanner, pinned (never "latest")
         TRIVY_IMAGE = 'aquasec/trivy:0.76.2'
@@ -108,6 +114,21 @@ pipeline {
                             $KUSTOMIZE_IMAGE build /repo/k8s/overlays/$env > build/k8s-$env.yaml
                         docker run --rm -i $KUBECONFORM_IMAGE -strict -summary - < build/k8s-$env.yaml
                     done
+                '''
+            }
+        }
+
+        // Monitoring: the Prometheus alert rules are code too. promtool checks
+        // their syntax and runs their unit tests (jenkins/monitoring/alerts.test.yml),
+        // so a wrong metric name or a broken "for:" is caught before it reaches
+        // the Prometheus container. No Jenkins or Prometheus needed.
+        stage('Validate monitoring rules') {
+            steps {
+                sh '''
+                    docker run --rm --user "$(id -u):$(id -g)" -v "$WORKSPACE/jenkins/monitoring":/m -w /m \
+                        --entrypoint promtool $PROMETHEUS_IMAGE check rules alerts.yml
+                    docker run --rm --user "$(id -u):$(id -g)" -v "$WORKSPACE/jenkins/monitoring":/m -w /m \
+                        --entrypoint promtool $PROMETHEUS_IMAGE test rules alerts.test.yml
                 '''
             }
         }

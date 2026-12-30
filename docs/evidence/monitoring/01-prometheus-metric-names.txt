@@ -1,0 +1,32 @@
+# GET /prometheus/ on a Jenkins built from jenkins/Dockerfile (plugins.txt), 2026-12-30
+# Only the lines our alerts and dashboard read.
+# HELP default_jenkins_builds_failed_build_count_total Failed build count
+# TYPE default_jenkins_builds_failed_build_count_total counter
+default_jenkins_builds_failed_build_count_total{jenkins_job="kilostravel-pipeline",repo="NA",buildable="true",} 6.0
+# HELP default_jenkins_builds_last_build_result_ordinal Build status of a job.
+# TYPE default_jenkins_builds_last_build_result_ordinal gauge
+default_jenkins_builds_last_build_result_ordinal{jenkins_job="kilostravel-pipeline",repo="NA",buildable="true",} 2.0
+# HELP default_jenkins_builds_last_build_duration_milliseconds Build times in milliseconds of last build
+# TYPE default_jenkins_builds_last_build_duration_milliseconds gauge
+default_jenkins_builds_last_build_duration_milliseconds{jenkins_job="kilostravel-pipeline",repo="NA",buildable="true",} 120.0
+# HELP jenkins_executor_in_use_value Generated from Dropwizard metric import (metric=jenkins.executor.in-use.value, type=jenkins.metrics.impl.JenkinsMetricProviderImpl$13)
+# TYPE jenkins_executor_in_use_value gauge
+jenkins_executor_in_use_value 0.0
+# HELP jenkins_executor_count_value Generated from Dropwizard metric import (metric=jenkins.executor.count.value, type=jenkins.metrics.impl.JenkinsMetricProviderImpl$12)
+# TYPE jenkins_executor_count_value gauge
+jenkins_executor_count_value 0.0
+# HELP jenkins_node_offline_value Generated from Dropwizard metric import (metric=jenkins.node.offline.value, type=jenkins.metrics.impl.JenkinsMetricProviderImpl$11)
+# TYPE jenkins_node_offline_value gauge
+jenkins_node_offline_value 3.0
+# HELP jenkins_queue_size_value Generated from Dropwizard metric import (metric=jenkins.queue.size.value, type=jenkins.metrics.impl.JenkinsMetricProviderImpl$4)
+# TYPE jenkins_queue_size_value gauge
+jenkins_queue_size_value 0.0
+# HELP jenkins_node_online_value Generated from Dropwizard metric import (metric=jenkins.node.online.value, type=jenkins.metrics.impl.JenkinsMetricProviderImpl$10)
+# TYPE jenkins_node_online_value gauge
+jenkins_node_online_value 0.0
+# HELP jenkins_executor_free_value Generated from Dropwizard metric import (metric=jenkins.executor.free.value, type=jenkins.metrics.impl.JenkinsMetricProviderImpl$14)
+# TYPE jenkins_executor_free_value gauge
+jenkins_executor_free_value 0.0
+# HELP default_jenkins_up Is Jenkins ready to receive requests
+# TYPE default_jenkins_up gauge
+default_jenkins_up 1.0

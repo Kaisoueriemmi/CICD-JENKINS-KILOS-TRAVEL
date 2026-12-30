@@ -1,23 +1,93 @@
+# Alert rules (Session 11 - Monitoring). Each rule = one symptom people feel and
+# one human action. "for:" keeps short restarts quiet (inactive -> pending ->
+# firing). severity: critical = nobody can build or deploy, warning = it will
+# soon hurt.
+#
+# Metric names were read on our own /prometheus/ page (Prometheus plugin in
+# jenkins/plugins.txt), not copied from the slides: this plugin version adds
+# "_total" to counters (default_jenkins_builds_failed_build_count_total).
+# Check them with: curl -s http://localhost:8080/prometheus/ | grep <name>
+# Validate this file with: docker run --rm -v "$PWD/jenkins/monitoring:/m" \
+#   --entrypoint promtool prom/prometheus:v2.55.1 check rules /m/alerts.yml
 groups:
-  - name: ci
+  - name: jenkins
+    rules:
+      # The 3 a.m. alert: Prometheus cannot read Jenkins at all.
+      - alert: JenkinsDown
+        expr: up{job="jenkins"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Jenkins has not answered Prometheus for 5 minutes: nobody can build or deploy"
+          action: "docker ps / docker logs kilostravel-jenkins, then restart the controller"
+
+      # Jenkins answers but says it is not ready (1 = ready).
+      - alert: JenkinsNotReady
+        expr: default_jenkins_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Jenkins answers but reports it is not ready"
+          action: "Manage Jenkins > System Log: read the SEVERE lines first"
+
+      - alert: JenkinsNodeOffline
+        expr: jenkins_node_offline_value > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A Jenkins node is offline: builds for its label wait in the queue"
+          action: "Manage Jenkins > Nodes: restart the agent container (docker compose -f docker-compose.agent.yml up -d)"
+
+      # Queue grows and no executor is free = the work is larger than the capacity.
+      - alert: BuildQueueStuck
+        expr: jenkins_queue_size_value > 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 3 builds have waited for an executor for 10 minutes"
+          action: "Check the agents are online, or add an agent / executors"
+
+      # A counter: read its increase, never its value.
+      - alert: PipelineFailing
+        expr: increase(default_jenkins_builds_failed_build_count_total{jenkins_job="kilostravel-pipeline"}[1h]) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "kilostravel-pipeline failed {{ $value | printf \"%.0f\" }} times in the last hour"
+          action: "Open the console output (timestamps) of the last red build"
+
+      # Last build of the deploy job is red (ordinal: 0 success, 1 unstable, 2 failure).
+      # main is red = nothing new reaches staging or production.
+      - alert: DeployPipelineRed
+        expr: default_jenkins_builds_last_build_result_ordinal{jenkins_job="kilostravel-pipeline"} >= 2
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The last kilostravel-pipeline build has been red for 30 minutes: no new version is deployed"
+          action: "Fix main or revert the last merge"
+
+  - name: agents
     rules:
       - alert: AgentMachineDown
         expr: up{job="agents"} == 0
         for: 2m
+        labels:
+          severity: warning
         annotations:
           summary: "node-exporter of {{ $labels.agent }} does not answer (PC off or Tailscale down)"
-      - alert: JenkinsNodeOffline
-        expr: jenkins_node_offline_value > 0
-        for: 2m
-        annotations:
-          summary: "A Jenkins node is offline: builds for its label wait in the queue"
+          action: "Start the PC or reconnect Tailscale"
+
       - alert: AgentDiskAlmostFull
         expr: node_filesystem_avail_bytes{job="agents",mountpoint="/"} / node_filesystem_size_bytes{job="agents",mountpoint="/"} < 0.15
         for: 5m
+        labels:
+          severity: warning
         annotations:
           summary: "{{ $labels.agent }} has less than 15 % free disk (the temp-space monitor takes a node offline)"
-      - alert: BuildQueueStuck
-        expr: jenkins_queue_size_value > 3
-        for: 10m
-        annotations:
-          summary: "More than 3 builds have waited for an executor for 10 minutes"
+          action: "docker system prune on that agent"

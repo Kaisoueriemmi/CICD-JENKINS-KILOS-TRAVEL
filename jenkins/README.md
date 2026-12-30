@@ -97,5 +97,32 @@ docker compose -f docker-compose.jenkins.yml -f docker-compose.monitoring.yml up
   so the machine metrics stay inside the tailnet. On Docker Desktop (Windows/Mac) node-exporter
   measures the Docker VM, not the PC itself (the disk panel is still meaningful).
   There is no Alertmanager: alerts show up in Prometheus (Alerts) and Grafana only.
-- Alerts (`monitoring/alerts.yml`): agent machine down, Jenkins node offline,
-  disk under 15 %, build queue stuck.
+- Alerts (`monitoring/alerts.yml`), each with a `severity` label and an `action`:
+
+  | Alert | Condition | for | severity |
+  |---|---|---|---|
+  | JenkinsDown | `up{job="jenkins"} == 0` | 5m | critical |
+  | JenkinsNotReady | `default_jenkins_up == 0` | 5m | critical |
+  | JenkinsNodeOffline | `jenkins_node_offline_value > 0` | 2m | warning |
+  | BuildQueueStuck | `jenkins_queue_size_value > 3` | 10m | warning |
+  | PipelineFailing | `increase(default_jenkins_builds_failed_build_count_total{jenkins_job="kilostravel-pipeline"}[1h]) >= 3` | 1m | warning |
+  | DeployPipelineRed | last result of `kilostravel-pipeline` is FAILURE | 30m | warning |
+  | AgentMachineDown | node-exporter of an agent does not answer | 2m | warning |
+  | AgentDiskAlmostFull | under 15 % free disk on an agent | 5m | warning |
+
+  We alert on what users feel (nobody can build, builds wait, main stays red), not on
+  CPU: those are only graphed. `for:` keeps a short restart quiet (pending, never firing).
+- Metric names come from our own `/prometheus/` page, not from the slides: this plugin
+  version names the failure counter `default_jenkins_builds_failed_build_count_total`
+  (with `_total`). Proof: `docs/evidence/monitoring/`.
+- The rules are tested like code: `monitoring/alerts.test.yml` feeds fake series to
+  `promtool test rules` (a 2-minute restart sends nothing, a 6-minute outage fires
+  JenkinsDown, a queue at 8 for 3 minutes sends nothing...). The pipeline stage
+  **Validate monitoring rules** runs it on every build:
+
+  ```bash
+  docker run --rm -v "$PWD/jenkins/monitoring:/m" -w /m --entrypoint promtool \
+      prom/prometheus:v2.55.1 test rules alerts.test.yml
+  ```
+- Console timestamps: `options { timestamps() }` in the Jenkinsfile, so a slow build
+  shows which step took the time (dashboard says *that* it is slow, the console says *why*).

@@ -1,0 +1,17 @@
+# Prometheus (jenkins/monitoring/prometheus.yml + alerts.yml) scraping that Jenkins
+# after kilostravel-pipeline failed several times. GET /api/v1/targets and /api/v1/alerts.
+
+## Targets
+agents http://100.x.y.3:9100/metrics down
+agents http://100.x.y.1:9100/metrics down
+agents http://100.x.y.2:9100/metrics down
+jenkins http://jenkins:8080/prometheus up
+prometheus http://localhost:9090/metrics up
+
+## Alerts (agents are down because no node-exporter runs on this test machine)
+JenkinsNodeOffline | firing | warning | A Jenkins node is offline: builds for its label wait in the queue
+PipelineFailing | firing | warning | kilostravel-pipeline failed 5 times in the last hour
+DeployPipelineRed | pending | warning | The last kilostravel-pipeline build has been red for 30 minutes: no new version is deployed
+AgentMachineDown | firing | warning | node-exporter of agent-nesrine does not answer (PC off or Tailscale down)
+AgentMachineDown | firing | warning | node-exporter of agent-kais does not answer (PC off or Tailscale down)
+AgentMachineDown | firing | warning | node-exporter of agent-amine does not answer (PC off or Tailscale down)
