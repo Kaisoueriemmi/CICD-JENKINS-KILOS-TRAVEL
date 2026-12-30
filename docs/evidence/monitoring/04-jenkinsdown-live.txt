@@ -1,0 +1,11 @@
+# JenkinsDown, live: the test Jenkins was cut off from Prometheus (docker network disconnect)
+# for 7 minutes. Rule: up{job="jenkins"} == 0 for 5m, severity critical.
+# Prometheus needs one failed scrape (30 s interval) to see it, then 5 minutes of for:.
+
+probe Jenkins disconnected at 10:54:13 UTC
+--- +60s
+JenkinsDown | pending | critical | Jenkins has not answered Prometheus for 5 minutes: nobody can build or deploy | active since 2026-12-30T10:54:31
+--- +420s
+JenkinsDown | firing | critical | Jenkins has not answered Prometheus for 5 minutes: nobody can build or deploy | active since 2026-12-30T10:54:31
+reconnected at 11:01:14 UTC
+
