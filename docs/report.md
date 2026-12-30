@@ -113,6 +113,7 @@ to `post { cleanup }`, which runs last, after the e-mails. Proof: screenshot 11.
 | Automatic triggers | Nobody has to click "Build Now" | `pollSCM('H/5 * * * *')` plus a nightly `cron('H 2 * * *')` | The merge of #15 started run #12 by itself | Kais |
 | Timeouts and retries | A stuck build blocks the only Jenkins; a network blip fails a push | `timeout(30 MINUTES)` on the whole pipeline, `timeout(10 MINUTES)` and `retry(3)` on the Docker Hub push, `timeout(15 MINUTES)` on the Trivy scan | In `Jenkinsfile` (`options`, push and scan stages) | Kais |
 | Shared Jenkins as code | A hand-configured Jenkins cannot be rebuilt or shared | `jenkins/`: Dockerfile (LTS JDK 21 + Docker client and Compose plugin), `plugins.txt`, `casc.yaml` (users, credentials, Mailpit, the job), reached by the team through Tailscale | Config reviewed in pull requests, in `jenkins/` | Kais |
+| Monitoring + tested alerts | A dead Jenkins or a stuck queue is found by developers, not the team | Prometheus + Grafana, 8 rules with `for:` and `severity` on symptoms only, `promtool test rules` in the pipeline, `timestamps()` | `docs/evidence/monitoring/`, screenshot 14 | Kais |
 | `TODO (Amine)`: rollback, multibranch, Slack | | | | Amine |
 
 **GitHub Actions or Jenkins?** We keep both. GitHub Actions gives a fast check on every
@@ -164,4 +165,4 @@ back with the same users, credentials and job; only the volume needed repair.
 
 ## 7. Screenshots
 
-The list and status of the 13 screenshots is in `screenshots/README.md`.
+The list and status of the 14 screenshots is in `screenshots/README.md`.

@@ -1,0 +1,82 @@
+# Unit tests for alerts.yml: fake time series in, expected alerts out.
+# Run: docker run --rm -v "$PWD/jenkins/monitoring:/m" -w /m \
+#        --entrypoint promtool prom/prometheus:v2.55.1 test rules alerts.test.yml
+# The Jenkinsfile stage "Validate monitoring rules" runs the same command.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 30s
+
+tests:
+  # Short restart (2 min down): pending only, nothing sent. 6 min down: firing.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="jenkins", instance="jenkins:8080"}'
+        values: '1 0 0 1 1 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: JenkinsDown
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: JenkinsDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: jenkins
+              instance: jenkins:8080
+            exp_annotations:
+              summary: "Jenkins has not answered Prometheus for 5 minutes: nobody can build or deploy"
+              action: "docker ps / docker logs kilostravel-jenkins, then restart the controller"
+
+  # Session 11, quick check 4: queue at 8 for 3 minutes then 2 -> no alert.
+  # Queue at 5 for 12 minutes -> alert.
+  - interval: 1m
+    input_series:
+      - series: 'jenkins_queue_size_value'
+        values: '8 8 8 2 2 5 5 5 5 5 5 5 5 5 5 5 5 5'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: BuildQueueStuck
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: BuildQueueStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "More than 3 builds have waited for an executor for 10 minutes"
+              action: "Check the agents are online, or add an agent / executors"
+
+  - interval: 1m
+    input_series:
+      - series: 'jenkins_node_offline_value'
+        values: '0 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: JenkinsNodeOffline
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "A Jenkins node is offline: builds for its label wait in the queue"
+              action: "Manage Jenkins > Nodes: restart the agent container (docker compose -f docker-compose.agent.yml up -d)"
+
+  # Counter: 27 failures in total but none in the last hour -> no alert.
+  # Then 3 new failures within the hour -> alert.
+  - interval: 5m
+    input_series:
+      - series: 'default_jenkins_builds_failed_build_count_total{jenkins_job="kilostravel-pipeline"}'
+        values: '27x12 28 29 30 30 30 30'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: PipelineFailing
+        exp_alerts: []
+      - eval_time: 85m
+        alertname: PipelineFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              jenkins_job: kilostravel-pipeline
+            exp_annotations:
+              summary: "kilostravel-pipeline failed 3 times in the last hour"
+              action: "Open the console output (timestamps) of the last red build"
