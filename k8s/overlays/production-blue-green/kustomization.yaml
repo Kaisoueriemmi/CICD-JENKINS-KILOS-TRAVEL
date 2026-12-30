@@ -1,0 +1,46 @@
+# Blue-green for production (Session 7 - Deployment strategies, chapter 8 -
+# "Blue-Green in Kubernetes"). Used only when the pipeline runs with
+# DEPLOY_TARGET=k8s and K8S_STRATEGY=blue-green.
+#
+# Renders ONE colored Deployment: kilostravel-COLOR, pods labelled
+# color=COLOR. The pipeline replaces COLOR with the idle color (blue or green)
+# in its copy under build/ (the file in Git never changes), applies it, smoke-
+# tests it, asks for approval, then moves the Service selector to that color:
+#   kubectl patch service kilostravel -p '{"spec":{"selector":{"app":"kilostravel","color":"green"}}}'
+# The Service is NOT applied from here ($patch: delete below): applying it would
+# reset its selector to app=kilostravel and send users to both colors.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kilostravel-production
+resources:
+  - ../../base
+configMapGenerator:
+  - name: kilostravel-config
+    behavior: merge
+    literals:
+      - ENVIRONMENT=production
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: kilostravel
+  - target:
+      kind: Deployment
+      name: kilostravel
+    options:
+      allowNameChange: true
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: kilostravel-COLOR
+      - op: add
+        path: /metadata/labels/color
+        value: COLOR
+      - op: add
+        path: /spec/selector/matchLabels/color
+        value: COLOR
+      - op: add
+        path: /spec/template/metadata/labels/color
+        value: COLOR

@@ -1,0 +1,86 @@
+# deployBlueGreen() + k8sSmokeTest(), copied unchanged from the Jenkinsfile, run on a test Jenkins
+# (sandbox on) against kind, with the kubeconfig of the jenkins ServiceAccount (k8s/rbac). 2026-12-30
+# Scenario: first run, 1.0.25 on blue, approved
+
+Started by user Kais Oueriemmi
+[Pipeline] Start of Pipeline
+[Pipeline] properties
+[Pipeline] node
+Still waiting to schedule task
+Waiting for next available executor on ‘Jenkins’
+Running on Jenkins in /var/jenkins_home/workspace/bg-test
+[Pipeline] deleteDir
+[Pipeline] sh
++ cp -r /tmp/repo/k8s .
+[Pipeline] withEnv
+[Pipeline] withEnv
+[Pipeline] withCredentials
+Masking supported pattern matches of $KUBECONFIG or $APP_SECRET_KEY
+[Pipeline] sh
++ kubectl -n kilostravel-production get service kilostravel -o jsonpath={.spec.selector.color}
+[Pipeline] echo
+Blue-green: live color = none (rolling Deployment), deploying 1.0.25 on blue
+[Pipeline] withEnv
+[Pipeline] sh
++ rm -rf build/k8s
++ mkdir -p build/k8s
++ cp -r k8s/. build/k8s/
++ BG=build/k8s/overlays/production-blue-green
++ sed -i s/COLOR/blue/g build/k8s/overlays/production-blue-green/kustomization.yaml
++ printf \nimages:\n  - name: kilostravel-backend\n    newName: %s\n    newTag: "%s"\n aminebougui/kilostravel-backend 1.0.25
++ kubectl apply -f build/k8s/overlays/production/namespace.yaml
+namespace/kilostravel-production unchanged
++ kubectl -n kilostravel-production create secret generic kilostravel-secret --from-literal=SECRET_KEY=**** --dry-run=client -o yaml
++ kubectl apply -f -
+secret/kilostravel-secret configured
++ kubectl -n kilostravel-production get service kilostravel
+[Pipeline] sh
++ kubectl apply -k build/k8s/overlays/production-blue-green
+configmap/kilostravel-config-tt2d94t9t6 unchanged
+deployment.apps/kilostravel-blue configured
++ kubectl -n kilostravel-production annotate deployment/kilostravel-blue --overwrite kubernetes.io/change-cause=Jenkins kilostravel-pipeline #201: image 1.0.25 (blue)
+deployment.apps/kilostravel-blue annotated
++ kubectl -n kilostravel-production rollout status deployment/kilostravel-blue --timeout=120s
+Waiting for deployment "kilostravel-blue" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "kilostravel-blue" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "kilostravel-blue" rollout to finish: 1 old replicas are pending termination...
+deployment "kilostravel-blue" successfully rolled out
+[Pipeline] withEnv
+[Pipeline] sh
++ echo kilostravel-productiondeployment/kilostravel-blue
++ cksum
++ cut -d  -f1
++ kubectl -n kilostravel-production port-forward deployment/kilostravel-blue 18300:8000
++ curl -fsS --max-time 5 http://localhost:18300/health
++ echo Smoke test OK (deployment/kilostravel-blue): GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK (deployment/kilostravel-blue): GET /health -> {"status":"healthy","environment":"production"}
++ curl -fsS --max-time 5 http://localhost:18300/api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18
++ echo Smoke test OK (deployment/kilostravel-blue): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+Smoke test OK (deployment/kilostravel-blue): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] input
+Smoke test passed on blue (1.0.25). Send production users to blue?
+Switch to blue or Abort
+Approved by Kais Oueriemmi
+[Pipeline] sh
++ kubectl -n kilostravel-production patch service kilostravel -p {"spec":{"selector":{"app":"kilostravel","color":"blue"}}}
+service/kilostravel patched
++ kubectl -n kilostravel-production get service kilostravel -o jsonpath=selector: {.spec.selector}{"\n"}
+selector: {"app":"kilostravel","color":"blue"}
+[Pipeline] withEnv
+[Pipeline] sh
++ echo kilostravel-productionservice/kilostravel
++ cksum
++ cut -d  -f1
++ kubectl -n kilostravel-production port-forward service/kilostravel 18274:8000
++ curl -fsS --max-time 5 http://localhost:18274/health
++ echo Smoke test OK (service/kilostravel): GET /health -> {"status":"healthy","environment":"production"}
+Smoke test OK (service/kilostravel): GET /health -> {"status":"healthy","environment":"production"}
++ curl -fsS --max-time 5 http://localhost:18274/api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18
++ echo Smoke test OK (service/kilostravel): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+Smoke test OK (service/kilostravel): GET /api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18 -> {"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}
+[Pipeline] echo
+production: users now on blue (aminebougui/kilostravel-backend:1.0.25); the rolling Deployment kept for a fast rollback
+[Pipeline] End of Pipeline
+Finished: SUCCESS

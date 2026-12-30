@@ -1,0 +1,15 @@
+$ kubectl -n kilostravel-production get service kilostravel -o jsonpath='{.spec.selector}'
+{"app":"kilostravel","color":"green"}
+
+$ kubectl -n kilostravel-production get deploy -L color
+NAME                READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                                      SELECTOR                      COLOR
+kilostravel-blue    1/1     1            1           7m8s    backend      aminebougui/kilostravel-backend:1.0.25      app=kilostravel,color=blue    blue
+kilostravel-green   1/1     1            1           3m13s   backend      nesrinebousrih/kilostravel-backend:1.0.17   app=kilostravel,color=green   green
+
+$ kubectl -n kilostravel-production rollout history deployment/kilostravel-blue
+deployment.apps/kilostravel-blue 
+REVISION  CHANGE-CAUSE
+1         Jenkins kilostravel-pipeline #: image  (blue)   <- a test run started without parameters, stopped
+3         Jenkins kilostravel-pipeline #203: image 1.0.25-bad (blue)
+4         Jenkins kilostravel-pipeline #204: image 1.0.25 (blue)
+

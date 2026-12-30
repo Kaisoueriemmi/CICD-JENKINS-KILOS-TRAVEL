@@ -42,6 +42,10 @@ pipeline {
         // k8s = same image applied with kubectl in namespaces kilostravel-<env>.
         choice(name: 'DEPLOY_TARGET', choices: ['docker', 'k8s'],
                description: 'docker (default): docker run on 8081/8082. k8s: kubectl apply -k k8s/overlays/<env> (needs the "kubeconfig" credential, see k8s/README.md).')
+        // Deployment strategy for production on Kubernetes (Session 7). Staging
+        // always uses the rolling update. Ignored when DEPLOY_TARGET=docker.
+        choice(name: 'K8S_STRATEGY', choices: ['rolling', 'blue-green'],
+               description: 'Production on k8s only. rolling (default): pod by pod, maxUnavailable 0. blue-green: new version on the idle color, smoke test, approval, then the Service switches (rollback = switch back).')
     }
 
     environment {
@@ -53,6 +57,7 @@ pipeline {
         // before Jenkins has read the parameters block.
         DEPLOY_ENV  = "${params.DEPLOY_ENV ?: 'staging'}"
         DEPLOY_TARGET = "${params.DEPLOY_TARGET ?: 'docker'}"
+        K8S_STRATEGY  = "${params.K8S_STRATEGY ?: 'rolling'}"
 
         // F7 - image name and tag: <version>.<build number>, never "latest".
         // The Docker Hub account is the one in jenkins/.env (DOCKERHUB_USER, also
@@ -103,7 +108,7 @@ pipeline {
             steps {
                 sh '''
                     mkdir -p build
-                    for env in staging production; do
+                    for env in staging production production-blue-green; do
                         docker run --rm --user "$(id -u):$(id -g)" -v "$WORKSPACE":/repo \
                             $KUSTOMIZE_IMAGE build /repo/k8s/overlays/$env > build/k8s-$env.yaml
                         docker run --rm -i $KUBECONFORM_IMAGE -strict -summary - < build/k8s-$env.yaml
@@ -550,7 +555,13 @@ pipeline {
             options { skipDefaultCheckout() }
             steps {
                 checkout scm
-                deployToKubernetes('production')
+                script {
+                    if (env.K8S_STRATEGY == 'blue-green') {
+                        deployBlueGreen()
+                    } else {
+                        deployToKubernetes('production')
+                    }
+                }
             }
         }
     }
@@ -756,6 +767,120 @@ def deployToKubernetes(String envName) {
             }
             echo "${envName}: ${env.IMAGE_REPO}:${env.IMAGE_TAG} is up in namespace ${env.NS}"
         }
+    }
+}
+
+// Blue-green on Kubernetes production (Session 7, "Blue-Green as Pipeline
+// Stages"; chapter 8, "Blue-Green in Kubernetes"). Two Deployments,
+// kilostravel-blue and kilostravel-green; the Service selector (color=...)
+// says which one users reach.
+//   1. deploy the image on the IDLE color (users still on the live one)
+//   2. smoke-test the idle color directly (port-forward to its Deployment)
+//   3. a person approves the switch (input)
+//   4. patch the Service selector to the idle color, smoke-test through the Service
+//   5. that check fails: switch back at once (rollback in seconds)
+// The old color keeps running until the next release: rollback by hand =
+//   kubectl -n kilostravel-production patch service kilostravel \
+//     -p '{"spec":{"selector":{"app":"kilostravel","color":"<old color>"}}}'
+// Each color has its own SQLite file (replicas: 1, no shared database), so
+// data written after the switch is not in the other color: see docs/report.md.
+def deployBlueGreen() {
+    withEnv(['TARGET_ENV=production', 'NS=kilostravel-production']) {
+        withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG'),
+                         string(credentialsId: 'kilostravel-secret-key', variable: 'APP_SECRET_KEY')]) {
+            // Live color = the Service selector. No color yet (first blue-green
+            // run after rolling updates): blue becomes the first color.
+            def live = sh(returnStdout: true, script: '''
+                kubectl -n "$NS" get service kilostravel -o jsonpath='{.spec.selector.color}' 2>/dev/null || true
+            ''').trim()
+            def idle = (live == 'blue') ? 'green' : 'blue'
+            echo "Blue-green: live color = ${live ?: 'none (rolling Deployment)'}, deploying ${env.IMAGE_TAG} on ${idle}"
+
+            withEnv(["IDLE=${idle}", "LIVE=${live}"]) {
+                sh '''
+                    rm -rf build/k8s && mkdir -p build/k8s && cp -r k8s/. build/k8s/
+                    BG=build/k8s/overlays/production-blue-green
+                    sed -i "s/COLOR/$IDLE/g" $BG/kustomization.yaml
+                    printf '\\nimages:\\n  - name: kilostravel-backend\\n    newName: %s\\n    newTag: "%s"\\n' \
+                        "$IMAGE_REPO" "$IMAGE_TAG" >> $BG/kustomization.yaml
+                    kubectl apply -f build/k8s/overlays/production/namespace.yaml
+                    kubectl -n "$NS" create secret generic kilostravel-secret \
+                        --from-literal=SECRET_KEY="$APP_SECRET_KEY" --dry-run=client -o yaml \
+                        | kubectl apply -f -
+                    # The Service, once (first run): the base one, selector app=kilostravel
+                    kubectl -n "$NS" get service kilostravel > /dev/null 2>&1 \
+                        || kubectl apply -n "$NS" -f k8s/base/service.yaml
+                '''
+                def deployStatus = sh(returnStatus: true, script: '''
+                    kubectl apply -k build/k8s/overlays/production-blue-green
+                    kubectl -n "$NS" annotate deployment/kilostravel-$IDLE --overwrite \
+                        kubernetes.io/change-cause="Jenkins $JOB_NAME #$BUILD_NUMBER: image $IMAGE_TAG ($IDLE)"
+                    kubectl -n "$NS" rollout status deployment/kilostravel-$IDLE --timeout=120s
+                ''')
+                if (deployStatus != 0 || k8sSmokeTest("deployment/kilostravel-${idle}") != 0) {
+                    sh 'kubectl -n "$NS" logs deployment/kilostravel-$IDLE --tail=50 || true'
+                    error("Blue-green: ${idle} failed its smoke test, users stay on ${live ?: 'the current version'} (no switch)")
+                }
+
+                timeout(time: 15, unit: 'MINUTES') {
+                    input message: "Smoke test passed on ${idle} (${env.IMAGE_TAG}). Send production users to ${idle}?",
+                          ok: "Switch to ${idle}",
+                          submitter: 'kais,nesrine,amine'
+                }
+
+                sh '''
+                    kubectl -n "$NS" patch service kilostravel \
+                        -p "{\\"spec\\":{\\"selector\\":{\\"app\\":\\"kilostravel\\",\\"color\\":\\"$IDLE\\"}}}"
+                    kubectl -n "$NS" get service kilostravel -o jsonpath='selector: {.spec.selector}{"\\n"}'
+                '''
+                if (k8sSmokeTest('service/kilostravel') != 0) {
+                    if (live) {
+                        sh '''
+                            kubectl -n "$NS" patch service kilostravel \
+                                -p "{\\"spec\\":{\\"selector\\":{\\"app\\":\\"kilostravel\\",\\"color\\":\\"$LIVE\\"}}}"
+                            echo "Rollback: Service switched back to $LIVE"
+                        '''
+                    } else {
+                        sh '''
+                            kubectl -n "$NS" patch service kilostravel --type=json \
+                                -p '[{"op":"remove","path":"/spec/selector/color"}]'
+                            echo "Rollback: Service back to the rolling Deployment"
+                        '''
+                    }
+                    error("Blue-green: smoke test through the Service failed after the switch, switched back")
+                }
+                echo "production: users now on ${idle} (${env.IMAGE_REPO}:${env.IMAGE_TAG}); ${live ?: 'the rolling Deployment'} kept for a fast rollback"
+            }
+        }
+    }
+}
+
+// Same two checks as F9, through kubectl port-forward to <target> (a Service
+// or a Deployment) in namespace $NS. Returns the exit status (0 = passed).
+def k8sSmokeTest(String target) {
+    withEnv(["PF_TARGET=${target}"]) {
+        return sh(returnStatus: true, script: '''
+            port=$((18000 + $(echo "$NS$PF_TARGET" | cksum | cut -d' ' -f1) % 1000))
+            kubectl -n "$NS" port-forward "$PF_TARGET" $port:8000 > build/port-forward.log 2>&1 &
+            pf=$!
+            trap 'kill $pf 2>/dev/null' EXIT
+            i=0
+            until curl -fs --max-time 2 http://localhost:$port/health > /dev/null 2>&1; do
+                i=$((i + 1))
+                [ "$i" -ge 30 ] && { echo "Smoke test FAILED ($PF_TARGET): no answer on /health within 60 s"; exit 1; }
+                sleep 2
+            done
+            check() {
+                body=$(curl -fsS --max-time 5 "http://localhost:$port$1") || { echo "Smoke test FAILED: GET $1"; return 1; }
+                if [ "$body" != "$2" ]; then
+                    echo "Smoke test FAILED: GET $1"; echo "  expected: $2"; echo "  got:      $body"; return 1
+                fi
+                echo "Smoke test OK ($PF_TARGET): GET $1 -> $body"
+            }
+            check /health "{\\"status\\":\\"healthy\\",\\"environment\\":\\"$TARGET_ENV\\"}" &&
+            check "/api/v1/baggage/credit?flight_type=international&allowed_kg=23&actual_kg=18" \
+                  '{"flight_type":"international","unused_kg":5.0,"credit_kg":7.5}'
+        ''')
     }
 }
 

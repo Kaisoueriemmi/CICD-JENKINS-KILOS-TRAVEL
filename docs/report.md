@@ -112,8 +112,29 @@ to `post { cleanup }`, which runs last, after the e-mails. Proof: screenshot 11.
 | Coverage, yellow under 70 % | Untested code goes unnoticed | `Coverage` stage merges the coverage files, writes XML and HTML, `coverage report --fail-under=70` turns the build yellow (`COVERAGE_MIN`) | Screenshot 05: 77 % against a 70 % threshold | Kais |
 | Automatic triggers | Nobody has to click "Build Now" | `pollSCM('H/5 * * * *')` plus a nightly `cron('H 2 * * *')` | The merge of #15 started run #12 by itself | Kais |
 | Timeouts and retries | A stuck build blocks the only Jenkins; a network blip fails a push | `timeout(30 MINUTES)` on the whole pipeline, `timeout(10 MINUTES)` and `retry(3)` on the Docker Hub push, `timeout(15 MINUTES)` on the Trivy scan | In `Jenkinsfile` (`options`, push and scan stages) | Kais |
+| Kubernetes target (rolling update + rollback) | A bad version on one Docker host takes production down; going back means a rebuild | `DEPLOY_TARGET=k8s`: Kustomize overlays per namespace, readiness/liveness/startup probes, `maxUnavailable: 0`, `rollout status` then `rollout undo` on failure, `revisionHistoryLimit: 5` and a `change-cause` per build | `docs/evidence/k8s-kind/`: bad tag rolled back, the old pod served the whole time | Kais |
+| Least-privilege RBAC for Jenkins | A stolen Jenkins kubeconfig could delete anything or read every Secret | `k8s/rbac/`: ServiceAccount `jenkins`, a Role in the two namespaces with only the verbs the deploy uses (no `delete`), only the one app Secret | `docs/evidence/k8s-rbac/`: full deploy and rollback with the token; `kubectl auth can-i` says `no` to delete, other namespaces, other Secrets | Kais |
+| Blue-green production (opt-in) | A rolling update still sends users to the new version before anyone has looked at it | `K8S_STRATEGY=blue-green`: new version on the idle color, smoke test on it, approval, then the Service selector moves (`kubectl patch service`); a failed check switches back | `docs/evidence/k8s-blue-green/`: blue, then green, bad tag (no switch), approval refused (no switch) | Kais |
 | Shared Jenkins as code | A hand-configured Jenkins cannot be rebuilt or shared | `jenkins/`: Dockerfile (LTS JDK 21 + Docker client and Compose plugin), `plugins.txt`, `casc.yaml` (users, credentials, Mailpit, the job), reached by the team through Tailscale | Config reviewed in pull requests, in `jenkins/` | Kais |
 | `TODO (Amine)`: rollback, multibranch, Slack | | | | Amine |
+
+**Which deployment strategy, and why?** We used the three questions of the course: downtime, users exposed
+first, time to roll back.
+
+| | Docker (graded path) | Kubernetes rolling | Kubernetes blue-green |
+|---|---|---|---|
+| Downtime | a few seconds (stop, then start) | none (`maxUnavailable: 0`) | none |
+| Users exposed first | 100 % | 100 %, one pod at a time | 0 % until the switch |
+| Rollback | restart the previous container (kept stopped) | `rollout undo` | switch the Service back (seconds) |
+| Cost | 1 container | 1 pod + 1 during the update | 2 pods all the time |
+
+Downtime of a few seconds is acceptable for staging, so staging stays on recreate (Docker) or rolling
+(Kubernetes). For production we added blue-green because a person can test the new version in
+production before any user meets it, and the rollback is a selector change, not a redeploy. We did
+not build a canary: with one replica and no application metrics we cannot compare a canary with
+the rest, and the course says a canary needs good monitoring. Limit: each color has its own
+SQLite file, so data written after a switch is not in the other color. With a shared database we
+would need the expand / migrate / contract order before any column change.
 
 **GitHub Actions or Jenkins?** We keep both. GitHub Actions gives a fast check on every
 pull request, needs no server and is always on. Jenkins is the delivery pipeline: it is

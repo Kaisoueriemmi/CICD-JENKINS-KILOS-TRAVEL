@@ -104,3 +104,40 @@ REVISION  CHANGE-CAUSE
 
 Revision 1 came back as revision 3 after the undo: the highest number is the version
 running now.
+
+## Blue-green in production (opt-in)
+
+Build with `DEPLOY_ENV=production`, `DEPLOY_TARGET=k8s`, `K8S_STRATEGY=blue-green`.
+Staging always uses the rolling update.
+
+```
+overlays/production-blue-green/   one Deployment kilostravel-COLOR (COLOR = blue or green),
+                                  no Service (its selector is the switch)
+```
+
+| Step | What the pipeline does (`deployBlueGreen()`) | If it fails |
+|---|---|---|
+| 1 | Reads the live color from the Service selector, picks the other one (idle) | |
+| 2 | Applies the image on `kilostravel-<idle>`, `rollout status` | red, no switch: users stay on the live color |
+| 3 | Smoke test on the idle color (port-forward to its Deployment) | red, no switch |
+| 4 | `input`: "Send production users to <idle>?" | Abort: no switch, the idle color stays for a look |
+| 5 | `kubectl patch service kilostravel` to `color: <idle>`, smoke test through the Service | switched back to the old color |
+| 6 | The old color keeps running until the next release | |
+
+Rollback by hand, in seconds:
+
+```bash
+kubectl -n kilostravel-production patch service kilostravel \
+  -p '{"spec":{"selector":{"app":"kilostravel","color":"blue"}}}'
+```
+
+The first blue-green run after rolling updates deploys **blue** and moves the Service
+from the rolling Deployment to blue; the rolling Deployment `kilostravel` then gets no
+traffic (scale it to 0 with an admin kubeconfig: Jenkins has no `delete`). Each color
+has its own SQLite file: data written after a switch is not in the other color.
+
+Proof (`docs/evidence/k8s-blue-green/`): the two functions copied unchanged from the
+Jenkinsfile, run on a test Jenkins against kind with the `jenkins` ServiceAccount:
+1.0.25 on blue (approved), 1.0.17 on green (approved, blue kept), a tag that does not
+exist on blue (no switch, users stay on green), approval refused (no switch).
+Not tested yet: a version that passes step 3 but fails step 5 (switch back).
